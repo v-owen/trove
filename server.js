@@ -8,6 +8,26 @@ const root = resolve(process.cwd());
 const port = Number(process.env.PORT || 5173);
 const host = process.env.HOST || '127.0.0.1';
 
+// Load a gitignored .env so a personal endpoint can live outside the repo.
+// Real environment variables always win over .env.
+try {
+  const dotenv = await readFile(join(root, '.env'), 'utf8');
+  for (const line of dotenv.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq === -1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let value = trimmed.slice(eq + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (key && process.env[key] === undefined) process.env[key] = value;
+  }
+} catch (err) {
+  if (err?.code !== 'ENOENT') console.warn('Could not read .env:', err.message);
+}
+
 const configPath = process.env.TROVE_CONFIG
   ? resolve(process.env.TROVE_CONFIG)
   : join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'trove', 'ai.json');

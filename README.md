@@ -40,6 +40,16 @@ LLM_API_KEY=sk-... \
 npm start
 ```
 
+Or drop the same keys into a `.env` file in the project root — it's gitignored, so a private server address never lands in a commit:
+
+```bash
+# .env
+LLM_BASE_URL=http://your-server:1234/v1
+LLM_MODEL=gpt-oss-20b
+```
+
+Real environment variables take precedence over `.env`, and settings saved in the app take precedence over both.
+
 The in-app dialog writes settings to `~/.config/trove/ai.json` (or `$XDG_CONFIG_HOME/trove/ai.json`, or `$TROVE_CONFIG`) with owner-only permissions. The key is held by the local Node process and is never sent back to the browser. Environment variables are used when no saved file exists. `LLM_TIMEOUT_MS` changes the 20-second request timeout.
 
 **What gets sent.** For a link: title, URL and domain. For a file: title, file name, MIME type, extension and, for text-like files under 2.5 MB, the first 24,000 characters. For a note: title and text. The server clips text to 6,000 characters before calling the model. File blobs, images and the rest of your catalog never leave the machine.
