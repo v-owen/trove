@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trove — drop anything, it sorts itself</title>
+  <meta name="description" content="Trove is a local-first catalog for links, files, screenshots and notes. Drop anything and it files itself." />
+  <meta name="theme-color" content="#0b0d0b" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c8ff6a'/%3E%3Cpath d='M9 12h14l2 8v3H7v-3l2-8Z' fill='%230b0d0b'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1.2"/><circle cx="4" cy="12" r="1.2"/><circle cx="4" cy="18" r="1.2"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1Z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.2 5.8.9-4.2 4.1 1 5.7-5.2-2.7-5.2 2.7 1-5.7-4.2-4.1 5.8-.9L12 3.6Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V8M7 12l5-5 5 5M5 4h14"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1 0l1.9-1.9a5 5 0 0 0-7.1-7.1L11 4.9"/><path d="M14 11a5 5 0 0 0-7.1 0L5 12.9a5 5 0 0 0 7.1 7.1l1-1"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5l2-8Z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3.5 13.5 8 18 9.5 13.5 11 12 15.5 10.5 11 6 9.5 10.5 8 12 3.5Z" fill="currentColor" stroke="none"/><path d="M19 14.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="9.5" r="1.8"/><path d="m3.5 17.5 5-5 4 4 3-3 5 5"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.4 3.6Z"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="m15.5 10.5 5-3v9l-5-3"/></symbol>
+    <symbol id="i-audio" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 4.5v14c3 0 6 .5 8 2 2-1.5 5-2 8-2v-14c-3 0-6 .5-8 2Z"/><path d="M12 6.5v14"/></symbol>
+    <symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5h13v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2V5Z"/><path d="M17 9h3v10a2 2 0 0 1-2 2"/><path d="M7.5 9h6M7.5 13h6M7.5 17h4"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.7 20a6.3 6.3 0 0 1 12.6 0"/><path d="M16 5.2a3.4 3.4 0 0 1 0 6.6M18 14.7a6.3 6.3 0 0 1 3.3 5.3"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l1 12H4L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+    <symbol id="i-plane" viewBox="0 0 24 24"><path d="M21 3 3 10.5l6 2.5 2.5 6L21 3Z"/><path d="M9 13 21 3"/></symbol>
+    <symbol id="i-food" viewBox="0 0 24 24"><path d="M7 3v7a2 2 0 0 0 4 0V3M9 3v18M16 3c-1.2 1.7-1.8 3.7-1.8 5.8A2.9 2.9 0 0 0 17 11.7V21M20 3v18"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-6M4 11V3M12 21v-8M12 9V3M20 21v-4M20 13V3"/><circle cx="4" cy="13" r="2"/><circle cx="12" cy="11" r="2"/><circle cx="20" cy="15" r="2"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/></symbol>
+    <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 10h18M9.5 4v16"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M20 12.6 12.6 20a2 2 0 0 1-2.9 0L4 14.3V4h10.3l5.7 5.7a2 2 0 0 1 0 2.9Z"/><circle cx="8.8" cy="8.8" r="1.3"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v6c0 4.5 3.2 7.7 7.5 9 4.3-1.3 7.5-4.5 7.5-9V6L12 3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  </svg>
+
+  <div class="ambient" aria-hidden="true">
+    <span class="glow glow-a"></span>
+    <span class="glow glow-b"></span>
+    <span class="grid-lines"></span>
+  </div>
+
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" data-view="all" aria-label="Trove home">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span>
+        <span class="brand-text">
+          <strong>Trove</strong>
+          <small>everything, sorted</small>
+        </span>
+      </a>
+
+      <div class="side-scroll">
+        <nav class="nav-group" id="smart-nav" aria-label="Smart views"></nav>
+        <div class="side-heading">
+          <span>Collections</span>
+          <span class="side-hint" id="collection-count"></span>
+        </div>
+        <nav class="nav-group" id="category-nav" aria-label="Collections"></nav>
+      </div>
+
+      <footer class="side-foot">
+        <div class="side-stats">
+          <span><strong id="stat-items">0</strong> items</span>
+          <span id="stat-size">0 KB</span>
+        </div>
+        <div class="side-actions">
+          <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">
+            <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>
+          </button>
+          <button class="icon-btn" id="export-btn" type="button" title="Export catalog" aria-label="Export catalog">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+          </button>
+          <button class="icon-btn" id="import-btn" type="button" title="Import catalog" aria-label="Import catalog">
+            <svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>
+          </button>
+          <button class="icon-btn danger" id="clear-btn" type="button" title="Clear catalog" aria-label="Clear catalog">
+            <svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>
+          </button>
+        </div>
+        <p class="local-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg> Saved locally in your browser</p>
+      </footer>
+    </aside>
+
+    <div class="sidebar-scrim" id="sidebar-scrim" hidden></div>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Open collections">
+          <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
+        <div class="search-wrap">
+          <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="search" type="search" placeholder="Search your trove…" autocomplete="off" spellcheck="false" aria-label="Search catalog" />
+          <kbd class="search-kbd" aria-hidden="true">⌘K</kbd>
+          <button class="search-clear" id="search-clear" type="button" aria-label="Clear search" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+          </button>
+        </div>
+        <div class="top-actions">
+          <div class="sort-wrap">
+            <select id="sort" aria-label="Sort items">
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+              <option value="name">Name</option>
+              <option value="largest">Largest</option>
+              <option value="category">Collection</option>
+            </select>
+            <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </div>
+          <div class="segmented" role="group" aria-label="Layout">
+            <button class="seg-btn is-active" id="layout-grid" type="button" data-layout="grid" title="Grid view" aria-label="Grid view">
+              <svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>
+            </button>
+            <button class="seg-btn" id="layout-list" type="button" data-layout="list" title="List view" aria-label="List view">
+              <svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <section class="dropzone" id="dropzone" aria-label="Drop zone">
+        <div class="dz-aurora" aria-hidden="true"></div>
+        <div class="dz-icon" aria-hidden="true">
+          <span class="dz-icon-ring"></span>
+          <svg class="icon"><use href="#i-inbox"/></svg>
+        </div>
+        <div class="dz-copy">
+          <h1>Drop anything<span class="dot-accent">.</span></h1>
+          <p>Links, files, screenshots, half-formed notes — Trove files them in the right place.</p>
+          <div class="dz-actions">
+            <button class="btn primary" id="pick-files" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg> Choose files
+            </button>
+            <button class="btn ghost" id="add-link" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#i-link"/></svg> Add link
+            </button>
+            <button class="btn ghost" id="add-note" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg> New note
+            </button>
+          </div>
+        </div>
+        <div class="dz-hint">
+          <span>or paste with <kbd>⌘</kbd><kbd>V</kbd></span>
+        </div>
+      </section>
+
+      <section class="catalog-head" aria-live="polite">
+        <div class="catalog-title">
+          <div class="eyebrow">
+            <svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>
+            <span id="view-eyebrow">Auto-sorted</span>
+          </div>
+          <h2 id="view-title">All items</h2>
+          <p id="view-blurb">Everything you’ve dropped, in one place.</p>
+        </div>
+        <div class="catalog-tools">
+          <span class="count-pill" id="result-count">0 items</span>
+          <button class="btn ghost small" id="filter-clear" type="button" hidden>Clear filters</button>
+        </div>
+      </section>
+
+      <section class="catalog" id="catalog" aria-label="Catalog"></section>
+    </main>
+  </div>
+
+  <div class="drop-overlay" id="drop-overlay" aria-hidden="true">
+    <div class="drop-overlay-inner">
+      <div class="drop-orb">
+        <svg class="icon"><use href="#i-inbox"/></svg>
+      </div>
+      <h2>Let it go.</h2>
+      <p>I’ll figure out where it belongs.</p>
+      <div class="drop-chips">
+        <span class="drop-chip">Links</span>
+        <span class="drop-chip">Files</span>
+        <span class="drop-chip">Images</span>
+        <span class="drop-chip">Notes</span>
+        <span class="drop-chip">Anything</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="drawer-scrim" id="drawer-scrim" hidden></div>
+
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="Item details" role="dialog" aria-modal="true" inert>
+    <div class="drawer-inner">
+      <header class="drawer-head">
+        <span class="cat-chip" id="d-cat-chip">
+          <svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>
+          <span id="d-cat-label">Other</span>
+        </span>
+        <div class="drawer-head-actions">
+          <button class="icon-btn fav-btn" id="d-fav" type="button" title="Favorite" aria-label="Favorite">
+            <svg class="icon" aria-hidden="true"><use href="#i-star"/></svg>
+          </button>
+          <button class="icon-btn" id="d-close" type="button" title="Close" aria-label="Close details">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="drawer-scroll">
+        <div class="detail-preview" id="d-preview"></div>
+
+        <div class="detail-title">
+          <input id="d-title" class="title-input" aria-label="Item title" maxlength="160" />
+          <div class="detail-meta" id="d-meta"></div>
+        </div>
+
+        <div class="why" id="d-why">
+          <svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>
+          <span id="d-why-text"></span>
+        </div>
+
+        <div class="field">
+          <label for="d-category">Collection</label>
+          <div class="select-wrap">
+            <select id="d-category"></select>
+            <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Tags</label>
+          <div class="tag-editor" id="d-tags"></div>
+        </div>
+
+        <div class="field">
+          <label for="d-notes">Notes</label>
+          <textarea id="d-notes" rows="4" placeholder="Add a note for future you…"></textarea>
+        </div>
+
+        <div class="detail-facts" id="d-facts"></div>
+      </div>
+
+      <footer class="drawer-foot">
+        <button class="btn primary" id="d-open" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg>
+          <span>Open</span>
+        </button>
+        <button class="btn ghost" id="d-copy" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
+          <span>Copy</span>
+        </button>
+        <button class="btn danger-ghost" id="d-delete" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>
+          <span>Delete</span>
+        </button>
+      </footer>
+    </div>
+  </aside>
+
+  <dialog class="modal" id="add-dialog">
+    <form id="add-form" novalidate>
+      <header class="modal-head">
+        <h2 id="add-title">Add link</h2>
+        <button class="icon-btn" type="button" data-close-dialog aria-label="Close">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </header>
+      <div class="modal-body" id="add-fields"></div>
+      <p class="form-error" id="add-error" hidden></p>
+      <footer class="modal-foot">
+        <button class="btn ghost" type="button" data-close-dialog>Cancel</button>
+        <button class="btn primary" type="submit" id="add-submit">File it</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="modal confirm" id="confirm-dialog">
+    <div class="modal-head">
+      <h2 id="confirm-title">Are you sure?</h2>
+      <button class="icon-btn" type="button" data-close-dialog aria-label="Close">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <p class="confirm-copy" id="confirm-copy"></p>
+    <footer class="modal-foot">
+      <button class="btn ghost" type="button" data-close-dialog>Never mind</button>
+      <button class="btn danger" type="button" id="confirm-ok">Do it</button>
+    </footer>
+  </dialog>
+
+  <input type="file" id="file-input" multiple hidden />
+  <input type="file" id="import-input" accept="application/json,.json" hidden />
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
