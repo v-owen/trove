@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Trove — drop anything, it sorts itself</title>
-  <meta name="description" content="Trove is a local-first catalog for links, files, screenshots and notes. Drop anything and it files itself." />
-  <meta name="theme-color" content="#0b0d0b" />
+  <title>Trove — a catalogue of things worth keeping</title>
+  <meta name="description" content="Trove is a local-first catalogue for links, files, screenshots and notes. Drop anything and it files itself." />
+  <meta name="theme-color" content="#f1ecdf" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c8ff6a'/%3E%3Cpath d='M9 12h14l2 8v3H7v-3l2-8Z' fill='%230b0d0b'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -52,19 +52,13 @@
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v6c0 4.5 3.2 7.7 7.5 9 4.3-1.3 7.5-4.5 7.5-9V6L12 3Z"/><path d="m9 12 2 2 4-4"/></symbol>
   </svg>
 
-  <div class="ambient" aria-hidden="true">
-    <span class="glow glow-a"></span>
-    <span class="glow glow-b"></span>
-    <span class="grid-lines"></span>
-  </div>
-
   <div class="app" id="app">
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#" data-view="all" aria-label="Trove home">
-        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></span>
+        <span class="brand-mark" aria-hidden="true"><span class="brand-letter">T</span></span>
         <span class="brand-text">
           <strong>Trove</strong>
-          <small>everything, sorted</small>
+          <small>a private catalogue</small>
         </span>
       </a>
 
@@ -109,7 +103,7 @@
         </button>
         <div class="search-wrap">
           <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"/></svg>
-          <input id="search" type="search" placeholder="Search your trove…" autocomplete="off" spellcheck="false" aria-label="Search catalog" />
+          <input id="search" type="search" placeholder="Search the catalogue…" autocomplete="off" spellcheck="false" aria-label="Search catalog" />
           <kbd class="search-kbd" aria-hidden="true">⌘K</kbd>
           <button class="search-clear" id="search-clear" type="button" aria-label="Clear search" hidden>
             <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
@@ -138,14 +132,13 @@
       </header>
 
       <section class="dropzone" id="dropzone" aria-label="Drop zone">
-        <div class="dz-aurora" aria-hidden="true"></div>
+        <span class="dz-stamp" aria-hidden="true">Local only · No uploads</span>
         <div class="dz-icon" aria-hidden="true">
-          <span class="dz-icon-ring"></span>
           <svg class="icon"><use href="#i-inbox"/></svg>
         </div>
         <div class="dz-copy">
-          <h1>Drop anything<span class="dot-accent">.</span></h1>
-          <p>Links, files, screenshots, half-formed notes — Trove files them in the right place.</p>
+          <h1>Add to the catalogue<span class="dot-accent">.</span></h1>
+          <p>Links, files, screenshots and notes. Everything is read, sorted and kept.</p>
           <div class="dz-actions">
             <button class="btn primary" id="pick-files" type="button">
               <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg> Choose files
@@ -166,8 +159,7 @@
       <section class="catalog-head" aria-live="polite">
         <div class="catalog-title">
           <div class="eyebrow">
-            <svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>
-            <span id="view-eyebrow">Auto-sorted</span>
+            <span id="view-eyebrow">Catalogue</span>
           </div>
           <h2 id="view-title">All items</h2>
           <p id="view-blurb">Everything you’ve dropped, in one place.</p>
@@ -187,8 +179,8 @@
       <div class="drop-orb">
         <svg class="icon"><use href="#i-inbox"/></svg>
       </div>
-      <h2>Let it go.</h2>
-      <p>I’ll figure out where it belongs.</p>
+      <h2>Release to file.</h2>
+      <p>Trove reads the clues and picks a collection.</p>
       <div class="drop-chips">
         <span class="drop-chip">Links</span>
         <span class="drop-chip">Files</span>
@@ -227,7 +219,7 @@
         </div>
 
         <div class="why" id="d-why">
-          <svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="#i-tag"/></svg>
           <span id="d-why-text"></span>
         </div>
 

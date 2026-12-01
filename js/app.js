@@ -15,7 +15,7 @@ const state = {
   query: '',
   sort: 'newest',
   layout: localStorage.getItem('trove-layout') || 'grid',
-  theme: localStorage.getItem('trove-theme') || 'dark',
+  theme: localStorage.getItem('trove-theme') || 'light',
   selectedId: null,
   blobs: new Map(),
   blobUrls: new Map(),
@@ -91,9 +91,9 @@ const els = {
 };
 
 const SMART_VIEWS = {
-  all: { label: 'All items', icon: 'inbox', eyebrow: 'Auto-sorted', blurb: 'Everything you’ve dropped, in one place.' },
-  favorites: { label: 'Favorites', icon: 'star', eyebrow: 'Your picks', blurb: 'The things you wanted to keep close.' },
-  recent: { label: 'Recent', icon: 'clock', eyebrow: 'Fresh drops', blurb: 'Everything added in the last seven days.' },
+  all: { label: 'All items', icon: 'inbox', eyebrow: 'Catalogue', blurb: 'Everything you’ve filed, in one place.' },
+  favorites: { label: 'Favorites', icon: 'star', eyebrow: 'Selected', blurb: 'Entries you marked to keep close.' },
+  recent: { label: 'Recent', icon: 'clock', eyebrow: 'Last seven days', blurb: 'Everything added this week.' },
 };
 
 /* ---------------------------------------------------------------- *
@@ -256,7 +256,7 @@ async function init() {
       .sort((a, b) => b.createdAt - a.createdAt);
   } catch (err) {
     console.error('Could not load catalog', err);
-    toast('Could not open local storage. Private mode may block it.', { icon: 'box', duration: 7000 });
+    toast('Could not open local storage. Private browsing may block it.', { icon: 'box', duration: 7000 });
   }
 
   state.loading = false;
@@ -329,7 +329,7 @@ function renderSidebar() {
   }).join('');
 
   const activeCollections = CATEGORY_ORDER.filter((key) => counts[key] > 0).length;
-  els.collectionCount.textContent = `${activeCollections} active`;
+  els.collectionCount.textContent = `${activeCollections} in use`;
   els.statItems.textContent = state.items.length.toLocaleString();
   els.statSize.textContent = fmtBytes(totalSize());
 }
@@ -397,7 +397,7 @@ function render() {
   els.searchClear.hidden = !els.search.value;
 
   if (state.loading) {
-    els.catalog.innerHTML = `<div class="empty"><p>Opening your trove…</p></div>`;
+    els.catalog.innerHTML = `<div class="empty"><p>Opening the catalogue…</p></div>`;
     return;
   }
 
@@ -511,16 +511,10 @@ async function hydrateImages(items) {
 function emptyCatalogHTML() {
   return `
     <div class="empty">
-      <div class="empty-art">
-        <div class="empty-float f1">${ICON('link')}</div>
-        <div class="empty-float f2">${ICON('image')}</div>
-        <div class="empty-float f3">${ICON('file')}</div>
-        <div class="empty-box">${ICON('inbox')}</div>
-      </div>
-      <h2>Your trove is empty</h2>
-      <p>Drop a link, a file, a screenshot or a scribbled note above. Trove reads the clues and files it in the right collection.</p>
+      <h2>Nothing filed yet</h2>
+      <p>Drop a link, a file, a screenshot or a note. Trove reads the clues and picks a collection.</p>
       <div class="empty-actions">
-        <button class="btn primary" type="button" data-demo>${ICON('sparkles')} Load a few examples</button>
+        <button class="btn primary" type="button" data-demo>${ICON('plus')} Load sample entries</button>
         <button class="btn ghost" type="button" data-empty-files>${ICON('folder')} Choose files</button>
       </div>
     </div>`;
@@ -530,13 +524,8 @@ function noResultsHTML(query) {
   const meta = viewMeta();
   return `
     <div class="empty">
-      <div class="empty-art">
-        <div class="empty-float f1">${ICON('search')}</div>
-        <div class="empty-float f2">${ICON('tag')}</div>
-        <div class="empty-box">${ICON('box')}</div>
-      </div>
       <h2>No matches${query ? ` for “${esc(query)}”` : ''}</h2>
-      <p>Nothing in ${esc(meta.label)} fits that search. Try a shorter word, a tag, or a domain.</p>
+      <p>Nothing in ${esc(meta.label)} matches that search. Try a shorter word, a tag, or a domain.</p>
       <div class="empty-actions">
         <button class="btn ghost" type="button" data-clear-search>${ICON('close')} Clear search</button>
       </div>
@@ -1083,8 +1072,8 @@ function populateDrawer(item) {
 
   const manual = item.autoCategory && item.category !== item.autoCategory;
   els.dWhyText.textContent = manual
-    ? `You re-filed this under ${cat.label}. Originally auto-filed under ${categoryOf(item.autoCategory).label}.`
-    : `Auto-filed · ${item.reason || 'No strong match'}`;
+    ? `You re-filed this under ${cat.label}. Originally read as ${categoryOf(item.autoCategory).label}.`
+    : `Filed automatically · ${item.reason || 'No strong match'}`;
 
   els.dCategory.value = item.category;
   els.dNotes.value = item.notes || '';
@@ -1545,7 +1534,7 @@ function bindConfirmDialog() {
 
 async function confirmClearCatalog() {
   if (!state.items.length) {
-    toast('Your trove is already empty.', { icon: 'box' });
+    toast('The catalogue is already empty.', { icon: 'box' });
     return;
   }
   const ok = await askConfirm({
@@ -1564,7 +1553,7 @@ async function confirmClearCatalog() {
     closeDrawer();
     renderSidebar();
     render();
-    toast('Trove cleared', { icon: 'trash' });
+    toast('Catalogue cleared', { icon: 'trash' });
   } catch (err) {
     console.error(err);
     toast('Could not clear storage.', { icon: 'box' });
@@ -1597,7 +1586,7 @@ function downloadBlob(blob, name) {
 
 async function exportCatalog() {
   if (!state.items.length) {
-    toast('Nothing to export yet — drop something first.', { icon: 'box' });
+    toast('Nothing to export yet — add something first.', { icon: 'box' });
     return;
   }
   const fileBytes = state.items.reduce((sum, item) => sum + (item.kind === 'file' ? (item.size || 0) : 0), 0);
@@ -1611,7 +1600,7 @@ async function exportCatalog() {
     if (!ok) return;
   }
 
-  toast('Packing your trove…', { icon: 'download', duration: 2600 });
+  toast('Preparing export…', { icon: 'download', duration: 2600 });
   const items = [];
   const files = {};
   for (const item of state.items) {
@@ -1684,7 +1673,7 @@ async function importCatalog(file) {
  * ---------------------------------------------------------------- */
 
 async function loadDemoCatalog() {
-  const loading = toast('Setting up a few examples…', { icon: 'sparkles', duration: 3000 });
+  const loading = toast('Loading sample entries…', { icon: 'sparkles', duration: 3000 });
   const links = [
     { url: 'https://github.com/vercel/next.js', title: 'vercel/next.js' },
     { url: 'https://www.figma.com/community', title: 'Figma Community — UI kits' },
@@ -1728,7 +1717,7 @@ async function loadDemoCatalog() {
   renderSidebar();
   render();
   loading.dismiss();
-  toast(`Loaded ${links.length + 3} examples — poke around`, { icon: 'sparkles', duration: 4500 });
+  toast(`Loaded ${links.length + 3} sample entries`, { icon: 'sparkles', duration: 4500 });
 }
 
 /* ---------------------------------------------------------------- *
