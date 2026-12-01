@@ -48,6 +48,7 @@
   --danger: #8e2f22;
   --danger-soft: rgba(142, 47, 34, .09);
   --warn: #8a6516;
+  --ok: #3f7a3a;
   --shadow-sm: 0 1px 0 rgba(34, 31, 25, .05);
   --shadow: 0 18px 36px -26px rgba(34, 31, 25, .45);
   --shadow-lg: 0 26px 60px -30px rgba(34, 31, 25, .55);
@@ -76,6 +77,7 @@
   --danger: #e08c7c;
   --danger-soft: rgba(224, 140, 124, .12);
   --warn: #d8b56a;
+  --ok: #9cc48e;
   --shadow-sm: 0 1px 0 rgba(0, 0, 0, .2);
   --shadow: 0 18px 36px -26px rgba(0, 0, 0, .65);
   --shadow-lg: 0 26px 60px -30px rgba(0, 0, 0, .75);
@@ -330,12 +332,36 @@ kbd {
   display: flex;
   align-items: flex-start;
   gap: 5px;
-  margin: 12px 0 0;
+  margin: 5px 0 0;
   font-size: 9.5px;
   line-height: 1.4;
   color: var(--faint);
 }
 .local-note .icon { width: 11px; height: 11px; margin-top: 1px; color: var(--accent-fg); opacity: .8; flex: none; }
+
+.ai-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: .02em;
+  color: var(--faint);
+}
+.ai-note.is-on { color: var(--muted); }
+.ai-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint);
+  flex: none;
+}
+.ai-note.is-on .ai-dot,
+.ai-status.is-on .ai-dot {
+  background: var(--ok);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 16%, transparent);
+}
 
 .sidebar-scrim {
   position: fixed;
@@ -1525,6 +1551,7 @@ kbd {
 .modal .field { margin-top: 0; margin-bottom: 12px; }
 .modal .field:last-child { margin-bottom: 0; }
 .modal input[type="text"],
+.modal input[type="password"],
 .modal textarea {
   width: 100%;
   padding: 9px 10px;
@@ -1537,6 +1564,7 @@ kbd {
 }
 .modal textarea { min-height: 118px; line-height: 1.55; }
 .modal input[type="text"]:focus,
+.modal input[type="password"]:focus,
 .modal textarea:focus { border-color: var(--line-2); }
 .modal input::placeholder, .modal textarea::placeholder { color: var(--faint); }
 
@@ -1554,6 +1582,63 @@ kbd {
   font-size: 11.5px;
   line-height: 1.55;
   color: var(--muted);
+}
+
+/* Model settings -------------------------------------------------- */
+
+.settings { width: min(500px, calc(100vw - 32px)); }
+
+.settings-lede {
+  margin: 0 0 13px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.ai-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 15px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.ai-status.is-on { color: var(--muted); border-color: color-mix(in srgb, var(--ok) 30%, var(--line)); }
+
+.field-hint {
+  margin: 10px 0 0;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--faint);
+}
+.field-hint code {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.settings-foot { flex-wrap: wrap; align-items: center; }
+.settings-foot .spacer { flex: 1; }
+
+.ai-test {
+  margin: 10px 0 0;
+  padding: 7px 9px;
+  border-left: 2px solid var(--ok);
+  background: color-mix(in srgb, var(--ok) 7%, transparent);
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+.ai-test.is-error {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 /* Toasts ---------------------------------------------------------- */

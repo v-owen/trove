@@ -2,7 +2,7 @@
 
 **Drop anything. Trove files it for you.**
 
-Trove is a local-first catalog for links, files, screenshots and notes. Drag something onto the page — or paste it — and Trove reads the clues, picks a collection, and saves it. Everything lives in your browser's IndexedDB, so there is no account, server database or upload.
+Trove is a local-first catalog for links, files, screenshots and notes. Drag something onto the page — or paste it — and Trove reads the clues, picks a collection, and saves it. Everything lives in your browser's IndexedDB, so there is no account or server database. Nothing leaves your machine unless you connect a filing model; then only the item's title, URL, file name and a short text preview are sent for classification.
 
 ```bash
 npm start
@@ -15,13 +15,38 @@ No dependencies, no build step. Just Node 18+.
 
 - **Drag & drop anything** — links from the address bar, files from Finder/Explorer, images, PDFs, code, zips, plain text, selections from a page.
 - **Paste anywhere** — URLs become links, images become files, everything else becomes a note. (`⌘V` / `Ctrl+V`)
-- **Auto-filing** — a small offline classifier sorts by host, file extension and content keywords.
+- **Model-first filing** — connect any OpenAI-compatible chat endpoint and it picks the collection and tags. A small offline classifier takes over when no model is configured or the request fails.
 - **A real catalog** — collections, tags, favorites, search, sorting, grid/list layouts and a detail drawer with previews for images, video, audio, PDFs, text and links.
 - **Editable** — rename, re-file, tag, annotate, favorite, delete (with undo) and download.
 - **Portable** — export the whole catalog (files included as data URLs) to one JSON file, and import it anywhere.
 - **Local-first** — data stays in this browser, on this machine. Only link favicons are fetched from Google's favicon service; the app still works offline with letter tiles.
 
-## Auto-filing, briefly
+## Filing with a model
+
+Trove speaks the OpenAI chat-completions shape, so it works with OpenAI, OpenRouter, Groq, Together, a local Ollama or LM Studio server, and most gateways.
+
+Open the sliders icon in the sidebar and fill in:
+
+- **Endpoint** — the base URL, without `/chat/completions` (for example `https://api.openai.com/v1` or `http://localhost:11434/v1`).
+- **Model** — for example `gpt-4o-mini`, `llama3.1` or whatever your provider exposes.
+- **API key** — optional for local servers.
+
+You can also configure it with environment variables before `npm start`:
+
+```bash
+LLM_BASE_URL=https://api.openai.com/v1 \
+LLM_MODEL=gpt-4o-mini \
+LLM_API_KEY=sk-... \
+npm start
+```
+
+The in-app dialog writes settings to `~/.config/trove/ai.json` (or `$XDG_CONFIG_HOME/trove/ai.json`, or `$TROVE_CONFIG`) with owner-only permissions. The key is held by the local Node process and is never sent back to the browser. Environment variables are used when no saved file exists. `LLM_TIMEOUT_MS` changes the 20-second request timeout.
+
+**What gets sent.** For a link: title, URL and domain. For a file: title, file name, MIME type, extension and, for text-like files under 2.5 MB, the first 24,000 characters. For a note: title and text. The server clips text to 6,000 characters before calling the model. File blobs, images and the rest of your catalog never leave the machine.
+
+Each item is saved immediately with the local rules, then re-filed in the background when the model answers. The drawer shows whether the model or the local rules filed it, plus the reason and confidence. If the model is unreachable, the local filing stands and the sidebar says so.
+
+## Local filing, briefly
 
 The classifier in `js/classify.js` runs in this order:
 
@@ -50,7 +75,7 @@ Suggestions for new rules are easy to add: `HOST_RULES`, `PATH_HINTS`, `TEXT_RUL
 - Stored in IndexedDB under the `trove` database (`items` + `blobs`). Clearing site data in your browser removes the catalog.
 - Drag a **link** from your browser's address bar, not just text — Trove reads the `text/uri-list` and anchor title.
 - A `.json` export can be imported from the upload icon in the sidebar. Imported files get fresh IDs so nothing is overwritten.
-- This is a static app served by a tiny Node static server (`server.js`). Anything that serves this folder works.
+- The app shell is static, but the optional model proxy lives in `server.js`. Serve the folder with any static host to run with local rules only; use `npm start` for the full model integration.
 
 ## Files
 
@@ -59,6 +84,7 @@ index.html        app shell + SVG icon sprite
 styles.css        design system, layout, components
 js/app.js         UI, drag/drop/paste, drawer, import/export
 js/classify.js    the offline filing brain
+js/ai.js          browser client for the local model proxy
 js/db.js          IndexedDB wrapper
-server.js         zero-dependency static server
+server.js         static server + OpenAI-compatible proxy (/api/config, /api/classify)
 ```

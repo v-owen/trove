@@ -2,6 +2,9 @@ import {
   CATEGORIES, CATEGORY_ORDER, classifyFile, classifyText, classifyUrl,
   extOf, isTextLikeFile, mergeTags, normalizeUrl, titleFromFileName, titleFromUrl,
 } from './classify.js';
+import {
+  classifyWithAI, clearAIConfig, getAIStatus, loadAIConfig, saveAIConfig, testAIConfig,
+} from './ai.js';
 import * as db from './db.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -24,6 +27,8 @@ const state = {
   addMode: null,
   confirmAction: null,
   animateNext: true,
+  ai: { configured: false, baseUrl: '', model: '', source: 'none', hasKey: false },
+  aiWarned: false,
 };
 
 const els = {
@@ -87,6 +92,20 @@ const els = {
   confirmTitle: $('#confirm-title'),
   confirmCopy: $('#confirm-copy'),
   confirmOk: $('#confirm-ok'),
+  aiBtn: $('#ai-btn'),
+  aiNote: $('#ai-note'),
+  aiNoteText: $('#ai-note-text'),
+  aiDialog: $('#ai-dialog'),
+  aiForm: $('#ai-form'),
+  aiBase: $('#ai-base'),
+  aiModel: $('#ai-model'),
+  aiKey: $('#ai-key'),
+  aiError: $('#ai-error'),
+  aiTest: $('#ai-test'),
+  aiStatus: $('#ai-status'),
+  aiStatusText: $('#ai-status-text'),
+  aiClear: $('#ai-clear'),
+  aiTestBtn: $('#ai-test-btn'),
   toasts: $('#toasts'),
 };
 
@@ -239,6 +258,11 @@ async function init() {
   buildCategorySelect();
   bindEvents();
   setShortcutLabels();
+
+  loadAIConfig().then((ai) => {
+    state.ai = ai;
+    updateAIUI();
+  });
 
   try {
     const items = await db.getAllItems();
@@ -639,6 +663,7 @@ function bindEvents() {
   bindDrawerFields();
   bindAddDialog();
   bindConfirmDialog();
+  bindAIDialog();
 
   document.addEventListener('keydown', onKeyDown);
   window.addEventListener('resize', () => {
@@ -854,6 +879,67 @@ function isOnlyUrls(text) {
  * Ingest
  * ---------------------------------------------------------------- */
 
+function aiInputFor(item) {
+  const input = { kind: item.kind, title: item.title || '' };
+  if (item.kind === 'link') {
+    input.url = item.url || '';
+    input.domain = item.domain || '';
+  } else if (item.kind === 'file') {
+    input.fileName = item.fileName || '';
+    input.mime = item.mime || '';
+    input.ext = item.ext || '';
+    if (item.preview && isTextLikeFile({ name: item.fileName, type: item.mime })) {
+      input.text = item.preview;
+    }
+  } else {
+    input.text = item.text || item.preview || '';
+  }
+  return input;
+}
+
+/* Let the model re-file an item in the background. The item is saved with
+ * local rules first, so dropping something never waits on the network. */
+async function refileWithAI(item) {
+  if (!state.ai.configured) return;
+  const result = await classifyWithAI(aiInputFor(item));
+  if (!result) {
+    if (state.ai.configured && !state.aiWarned) {
+      state.aiWarned = true;
+      toast('Filing model unavailable · kept the local filing', { icon: 'box', duration: 6000 });
+    }
+    return;
+  }
+
+  const current = state.items.find((entry) => entry.id === item.id);
+  if (!current) return;
+  // If the person re-filed it while the model was thinking, leave it alone.
+  if (current.category !== current.autoCategory) return;
+
+  const previous = current.category;
+  const changed = previous !== result.category;
+
+  current.category = result.category;
+  current.autoCategory = result.category;
+  current.tags = mergeTags(result.tags, current.tags);
+  current.reason = result.reason;
+  current.filedBy = 'model';
+  current.aiModel = result.model || state.ai.model;
+  current.aiConfidence = result.confidence;
+  current.updatedAt = Date.now();
+
+  await db.putItem(stripRuntime(current)).catch((err) => {
+    console.warn('Could not save the model’s filing', err);
+  });
+
+  renderSidebar();
+  render();
+  if (state.selectedId === current.id) populateDrawer(current);
+
+  if (changed) {
+    toast(`Re-filed under ${categoryOf(current.category).label} · ${current.aiModel}`, { icon: 'check' });
+  }
+}
+
 async function buildFileItem(file) {
   const cls = classifyFile(file);
   let category = cls.category;
@@ -886,6 +972,7 @@ async function buildFileItem(file) {
     autoCategory: category,
     tags,
     reason,
+    filedBy: 'rules',
     preview,
     favorite: false,
     notes: '',
@@ -908,6 +995,7 @@ async function ingestFiles(files, { notify = true } = {}) {
       state.blobs.set(item.id, file);
       state.items.unshift(item);
       added.push(item);
+      refileWithAI(item);
     } catch (err) {
       console.error('Could not add file', file?.name, err);
       if (item) {
@@ -951,6 +1039,7 @@ async function ingestUrls(entries, { notify = true } = {}) {
       autoCategory: cls.category,
       tags: cls.tags,
       reason: cls.reason,
+      filedBy: 'rules',
       favorite: false,
       notes: '',
       createdAt: now,
@@ -960,6 +1049,7 @@ async function ingestUrls(entries, { notify = true } = {}) {
       await db.putItem(stripRuntime(item));
       state.items.unshift(item);
       added.push(item);
+      refileWithAI(item);
     } catch (err) {
       console.error('Could not add link', href, err);
     }
@@ -999,6 +1089,7 @@ async function ingestText(text, title = null, { notify = true } = {}) {
     autoCategory: cls.category,
     tags: cls.tags,
     reason: cls.reason,
+    filedBy: 'rules',
     favorite: false,
     notes: '',
     createdAt: now,
@@ -1009,6 +1100,7 @@ async function ingestText(text, title = null, { notify = true } = {}) {
     state.items.unshift(item);
     renderSidebar();
     render();
+    refileWithAI(item);
     if (notify) notifyAdded([item]);
   } catch (err) {
     console.error('Could not add note', err);
@@ -1071,9 +1163,12 @@ function populateDrawer(item) {
   els.dMeta.innerHTML = detailMetaHTML(item);
 
   const manual = item.autoCategory && item.category !== item.autoCategory;
+  const byModel = item.filedBy === 'model';
   els.dWhyText.textContent = manual
     ? `You re-filed this under ${cat.label}. Originally read as ${categoryOf(item.autoCategory).label}.`
-    : `Filed automatically · ${item.reason || 'No strong match'}`;
+    : byModel
+      ? `Filed by ${item.aiModel || 'the model'} · ${item.reason || 'No strong match'}`
+      : `Filed automatically · ${item.reason || 'No strong match'}`;
 
   els.dCategory.value = item.category;
   els.dNotes.value = item.notes || '';
@@ -1117,6 +1212,9 @@ function factsHTML(item) {
     rows.push(['Characters', String((item.text || '').length)]);
   }
   rows.push(['Auto-file', item.reason || 'No strong match']);
+  rows.push(['Filed by', item.filedBy === 'model'
+    ? `${item.aiModel || 'Model'}${Number.isFinite(item.aiConfidence) ? ` · ${Math.round(item.aiConfidence * 100)}% confident` : ''}`
+    : 'Local rules']);
   return `<dl>${rows.map(([label, value]) => `
     <div class="fact-row">
       <dt>${esc(label)}</dt>
@@ -1530,6 +1628,126 @@ function bindConfirmDialog() {
     const closer = event.target.closest('[data-close-dialog]');
     if (closer) closer.closest('dialog')?.close();
   });
+}
+
+/* ---------------------------------------------------------------- *
+ * Filing model settings
+ * ---------------------------------------------------------------- */
+
+function updateAIUI() {
+  const ai = state.ai;
+  const on = Boolean(ai.configured);
+  els.aiNote.classList.toggle('is-on', on);
+  els.aiNoteText.textContent = on ? `Filed by ${ai.model || 'model'}` : 'Local rules only';
+
+  els.aiStatus.classList.toggle('is-on', on);
+  if (on) {
+    let host = '';
+    try { host = new URL(ai.baseUrl).host; } catch {}
+    els.aiStatusText.textContent = `${ai.model}${host ? ` · ${host}` : ''}`;
+  } else {
+    els.aiStatusText.textContent = 'Not connected — local rules will file items';
+  }
+}
+
+function showAIError(message) {
+  els.aiError.textContent = message || '';
+  els.aiError.hidden = !message;
+}
+
+function bindAIDialog() {
+  els.aiBtn.addEventListener('click', openAIDialog);
+  els.aiForm.addEventListener('submit', saveAISettings);
+  els.aiTestBtn.addEventListener('click', testAISettings);
+  els.aiClear.addEventListener('click', disconnectAI);
+  for (const button of $$('[data-close-ai]')) {
+    button.addEventListener('click', () => els.aiDialog.close());
+  }
+}
+
+async function openAIDialog() {
+  state.ai = await loadAIConfig();
+  els.aiBase.value = state.ai.baseUrl || '';
+  els.aiModel.value = state.ai.model || '';
+  els.aiKey.value = '';
+  els.aiKey.placeholder = state.ai.hasKey ? 'Saved — leave blank to keep it' : 'sk-…';
+  els.aiTest.hidden = true;
+  els.aiTest.classList.remove('is-error');
+  showAIError('');
+  updateAIUI();
+  els.aiDialog.showModal();
+  els.aiBase.focus();
+}
+
+async function applyAISettings() {
+  const baseUrl = els.aiBase.value.trim();
+  if (!baseUrl) {
+    showAIError('An endpoint URL is required. Try https://api.openai.com/v1 or http://localhost:11434/v1.');
+    els.aiBase.focus();
+    return null;
+  }
+  const model = els.aiModel.value.trim();
+  if (!model) {
+    showAIError('A model name is required.');
+    els.aiModel.focus();
+    return null;
+  }
+  showAIError('');
+  try {
+    state.ai = await saveAIConfig({ baseUrl, model, apiKey: els.aiKey.value.trim() });
+    els.aiKey.value = '';
+    els.aiKey.placeholder = state.ai.hasKey ? 'Saved — leave blank to keep it' : 'sk-…';
+    updateAIUI();
+    return state.ai;
+  } catch (err) {
+    showAIError(err.message || 'Could not save those settings.');
+    return null;
+  }
+}
+
+async function saveAISettings(event) {
+  event.preventDefault();
+  const ai = await applyAISettings();
+  if (!ai) return;
+  els.aiDialog.close();
+  toast(`Filing with ${ai.model}`, { icon: 'check' });
+}
+
+async function testAISettings() {
+  const ai = await applyAISettings();
+  if (!ai) return;
+  els.aiTestBtn.disabled = true;
+  els.aiTestBtn.textContent = 'Testing…';
+  els.aiTest.hidden = true;
+  try {
+    const result = await testAIConfig();
+    const label = CATEGORIES[result.category]?.label || result.category;
+    els.aiTest.classList.remove('is-error');
+    els.aiTest.textContent = `Test note filed under ${label}${result.reason ? ` — ${result.reason}` : ''}`;
+  } catch (err) {
+    els.aiTest.classList.add('is-error');
+    els.aiTest.textContent = err.message || 'The model did not answer.';
+  } finally {
+    els.aiTest.hidden = false;
+    els.aiTestBtn.disabled = false;
+    els.aiTestBtn.textContent = 'Test';
+  }
+}
+
+async function disconnectAI() {
+  try {
+    state.ai = await clearAIConfig();
+    els.aiBase.value = '';
+    els.aiModel.value = '';
+    els.aiKey.value = '';
+    els.aiKey.placeholder = 'sk-…';
+    els.aiTest.hidden = true;
+    showAIError('');
+    updateAIUI();
+    toast('Filing model disconnected · using local rules', { icon: 'check' });
+  } catch (err) {
+    showAIError(err.message || 'Could not disconnect the model.');
+  }
 }
 
 async function confirmClearCatalog() {

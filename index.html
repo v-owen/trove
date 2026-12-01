@@ -77,6 +77,9 @@
           <span id="stat-size">0 KB</span>
         </div>
         <div class="side-actions">
+          <button class="icon-btn" id="ai-btn" type="button" title="Filing model" aria-label="Filing model settings">
+            <svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>
+          </button>
           <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">
             <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>
           </button>
@@ -90,6 +93,7 @@
             <svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>
           </button>
         </div>
+        <p class="ai-note" id="ai-note"><span class="ai-dot" aria-hidden="true"></span><span id="ai-note-text">Local rules only</span></p>
         <p class="local-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg> Saved locally in your browser</p>
       </footer>
     </aside>
@@ -132,7 +136,7 @@
       </header>
 
       <section class="dropzone" id="dropzone" aria-label="Drop zone">
-        <span class="dz-stamp" aria-hidden="true">Local only · No uploads</span>
+        <span class="dz-stamp" aria-hidden="true">Stored in this browser</span>
         <div class="dz-icon" aria-hidden="true">
           <svg class="icon"><use href="#i-inbox"/></svg>
         </div>
@@ -290,6 +294,46 @@
       <button class="btn ghost" type="button" data-close-dialog>Never mind</button>
       <button class="btn danger" type="button" id="confirm-ok">Do it</button>
     </footer>
+  </dialog>
+
+  <dialog class="modal settings" id="ai-dialog">
+    <form id="ai-form" novalidate>
+      <header class="modal-head">
+        <h2>Filing model</h2>
+        <button class="icon-btn" type="button" data-close-ai aria-label="Close">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <p class="settings-lede">Trove can ask an OpenAI-compatible chat endpoint to choose a collection and tags. Titles, URLs, file names and text previews are sent to that endpoint. Without one, Trove falls back to local rules.</p>
+        <div class="ai-status" id="ai-status">
+          <span class="ai-dot" aria-hidden="true"></span>
+          <span id="ai-status-text">Not connected</span>
+        </div>
+        <div class="field">
+          <label for="ai-base">Endpoint</label>
+          <input id="ai-base" type="text" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="field">
+          <label for="ai-model">Model</label>
+          <input id="ai-model" type="text" placeholder="gpt-4o-mini" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="field">
+          <label for="ai-key">API key</label>
+          <input id="ai-key" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" />
+        </div>
+        <p class="field-hint">The key is written by the local Node server to <code>~/.config/trove/ai.json</code> with owner-only permissions and is never sent back to the browser. Ollama and LM Studio need no key.</p>
+        <p class="form-error" id="ai-error" hidden></p>
+        <p class="ai-test" id="ai-test" hidden></p>
+      </div>
+      <footer class="modal-foot settings-foot">
+        <button class="btn danger-ghost" type="button" id="ai-clear">Disconnect</button>
+        <span class="spacer"></span>
+        <button class="btn ghost" type="button" data-close-ai>Cancel</button>
+        <button class="btn ghost" type="button" id="ai-test-btn">Test</button>
+        <button class="btn primary" type="submit">Save</button>
+      </footer>
+    </form>
   </dialog>
 
   <input type="file" id="file-input" multiple hidden />
