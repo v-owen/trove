@@ -1,0 +1,1818 @@
+import {
+  CATEGORIES, CATEGORY_ORDER, classifyFile, classifyText, classifyUrl,
+  extOf, isTextLikeFile, mergeTags, normalizeUrl, titleFromFileName, titleFromUrl,
+} from './classify.js';
+import * as db from './db.js';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+const ICON = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
+const state = {
+  items: [],
+  view: 'all',
+  query: '',
+  sort: 'newest',
+  layout: localStorage.getItem('trove-layout') || 'grid',
+  theme: localStorage.getItem('trove-theme') || 'dark',
+  selectedId: null,
+  blobs: new Map(),
+  blobUrls: new Map(),
+  loading: true,
+  pendingUndo: null,
+  addMode: null,
+  confirmAction: null,
+  animateNext: true,
+};
+
+const els = {
+  html: document.documentElement,
+  sidebar: $('#sidebar'),
+  sidebarScrim: $('#sidebar-scrim'),
+  menuBtn: $('#menu-btn'),
+  smartNav: $('#smart-nav'),
+  categoryNav: $('#category-nav'),
+  collectionCount: $('#collection-count'),
+  statItems: $('#stat-items'),
+  statSize: $('#stat-size'),
+  search: $('#search'),
+  searchWrap: $('.search-wrap'),
+  searchClear: $('#search-clear'),
+  sort: $('#sort'),
+  layoutGrid: $('#layout-grid'),
+  layoutList: $('#layout-list'),
+  themeToggle: $('#theme-toggle'),
+  exportBtn: $('#export-btn'),
+  importBtn: $('#import-btn'),
+  importInput: $('#import-input'),
+  clearBtn: $('#clear-btn'),
+  fileInput: $('#file-input'),
+  pickFiles: $('#pick-files'),
+  addLink: $('#add-link'),
+  addNote: $('#add-note'),
+  dropzone: $('#dropzone'),
+  dropOverlay: $('#drop-overlay'),
+  catalog: $('#catalog'),
+  viewEyebrow: $('#view-eyebrow'),
+  viewTitle: $('#view-title'),
+  viewBlurb: $('#view-blurb'),
+  resultCount: $('#result-count'),
+  filterClear: $('#filter-clear'),
+  drawer: $('#drawer'),
+  drawerScrim: $('#drawer-scrim'),
+  dCatChip: $('#d-cat-chip'),
+  dCatLabel: $('#d-cat-label'),
+  dFav: $('#d-fav'),
+  dClose: $('#d-close'),
+  dPreview: $('#d-preview'),
+  dTitle: $('#d-title'),
+  dMeta: $('#d-meta'),
+  dWhy: $('#d-why'),
+  dWhyText: $('#d-why-text'),
+  dCategory: $('#d-category'),
+  dTags: $('#d-tags'),
+  dNotes: $('#d-notes'),
+  dFacts: $('#d-facts'),
+  dOpen: $('#d-open'),
+  dCopy: $('#d-copy'),
+  dDelete: $('#d-delete'),
+  addDialog: $('#add-dialog'),
+  addForm: $('#add-form'),
+  addTitle: $('#add-title'),
+  addFields: $('#add-fields'),
+  addError: $('#add-error'),
+  addSubmit: $('#add-submit'),
+  confirmDialog: $('#confirm-dialog'),
+  confirmTitle: $('#confirm-title'),
+  confirmCopy: $('#confirm-copy'),
+  confirmOk: $('#confirm-ok'),
+  toasts: $('#toasts'),
+};
+
+const SMART_VIEWS = {
+  all: { label: 'All items', icon: 'inbox', eyebrow: 'Auto-sorted', blurb: 'Everything you’ve dropped, in one place.' },
+  favorites: { label: 'Favorites', icon: 'star', eyebrow: 'Your picks', blurb: 'The things you wanted to keep close.' },
+  recent: { label: 'Recent', icon: 'clock', eyebrow: 'Fresh drops', blurb: 'Everything added in the last seven days.' },
+};
+
+/* ---------------------------------------------------------------- *
+ * Helpers
+ * ---------------------------------------------------------------- */
+
+const uid = () => 'it_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[ch]));
+
+function categoryOf(key) {
+  return CATEGORIES[key] || CATEGORIES.other;
+}
+
+function catStyle(key) {
+  return `--cat: var(--c-${CATEGORIES[key] ? key : 'other'})`;
+}
+
+function fmtBytes(bytes = 0) {
+  if (!bytes) return '0 KB';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const n = bytes / 1024 ** i;
+  return `${n >= 10 || i === 0 ? Math.round(n) : n.toFixed(1)} ${units[i]}`;
+}
+
+function fmtDate(ts) {
+  const date = new Date(ts);
+  const now = new Date();
+  const sameYear = date.getFullYear() === now.getFullYear();
+  return date.toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', year: sameYear ? undefined : 'numeric',
+  });
+}
+
+function timeAgo(ts) {
+  const diff = Date.now() - ts;
+  const min = 60_000;
+  const hour = 60 * min;
+  const day = 24 * hour;
+  if (diff < min) return 'just now';
+  if (diff < hour) return `${Math.floor(diff / min)}m ago`;
+  if (diff < day) return `${Math.floor(diff / hour)}h ago`;
+  if (diff < 2 * day) return 'yesterday';
+  if (diff < 7 * day) return `${Math.floor(diff / day)}d ago`;
+  return fmtDate(ts);
+}
+
+function itemSize(item) {
+  if (item.size) return item.size;
+  if (item.kind === 'text') return new Blob([item.text || '']).size;
+  if (item.kind === 'link') return new Blob([item.url || '']).size;
+  return 0;
+}
+
+function totalSize() {
+  return state.items.reduce((sum, item) => sum + itemSize(item), 0);
+}
+
+function faviconUrl(domain) {
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain || '')}&sz=64`;
+}
+
+function itemSub(item) {
+  if (item.kind === 'link') return item.domain || '';
+  if (item.kind === 'text') {
+    const words = (item.text || '').trim().split(/\s+/).filter(Boolean).length;
+    return `${words} word${words === 1 ? '' : 's'}`;
+  }
+  const ext = (item.ext || extOf(item.fileName || '')).toUpperCase();
+  const size = item.size ? fmtBytes(item.size) : '';
+  return [ext, size].filter(Boolean).join(' · ');
+}
+
+function searchHaystack(item) {
+  const cat = categoryOf(item.category).label;
+  return [
+    item.title, item.url, item.domain, item.fileName,
+    item.preview?.slice(0, 2000), item.text?.slice(0, 4000), item.notes,
+    cat, ...(item.tags || []),
+  ].filter(Boolean).join(' ').toLowerCase();
+}
+
+function wordCount(text = '') {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+function isImageItem(item) {
+  return item.kind === 'file' && (String(item.mime || '').startsWith('image/') || item.category === 'images');
+}
+
+function isVideoItem(item) {
+  return item.kind === 'file' && (String(item.mime || '').startsWith('video/') || item.category === 'video');
+}
+
+function isAudioItem(item) {
+  return item.kind === 'file' && (String(item.mime || '').startsWith('audio/') || item.category === 'audio');
+}
+
+async function getObjectUrl(item) {
+  if (!item || item.kind !== 'file') return null;
+  if (state.blobUrls.has(item.id)) return state.blobUrls.get(item.id);
+  let blob = state.blobs.get(item.id);
+  if (!blob) {
+    blob = await db.getBlob(item.id);
+    if (blob) state.blobs.set(item.id, blob);
+  }
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
+  state.blobUrls.set(item.id, url);
+  return url;
+}
+
+function saveSoon(item, delay = 400) {
+  clearTimeout(item._saveTimer);
+  item._saveTimer = setTimeout(() => {
+    item.updatedAt = Date.now();
+    db.putItem(stripRuntime(item)).catch((err) => console.error('Could not save item', err));
+  }, delay);
+}
+
+function stripRuntime(item) {
+  const copy = { ...item };
+  delete copy._saveTimer;
+  return copy;
+}
+
+async function saveNow(item) {
+  clearTimeout(item._saveTimer);
+  item.updatedAt = Date.now();
+  await db.putItem(stripRuntime(item));
+}
+
+/* ---------------------------------------------------------------- *
+ * Boot
+ * ---------------------------------------------------------------- */
+
+async function init() {
+  applyTheme(state.theme);
+  applyLayout(state.layout);
+  els.sort.value = state.sort;
+  buildCategorySelect();
+  bindEvents();
+  setShortcutLabels();
+
+  try {
+    const items = await db.getAllItems();
+    state.items = items
+      .filter((item) => item && item.id)
+      .map((item) => ({
+        favorite: false,
+        tags: [],
+        notes: '',
+        kind: 'file',
+        ...item,
+        tags: item.tags || [],
+        category: CATEGORIES[item.category] ? item.category : 'other',
+      }))
+      .sort((a, b) => b.createdAt - a.createdAt);
+  } catch (err) {
+    console.error('Could not load catalog', err);
+    toast('Could not open local storage. Private mode may block it.', { icon: 'box', duration: 7000 });
+  }
+
+  state.loading = false;
+  renderSidebar();
+  render();
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+}
+
+/* ---------------------------------------------------------------- *
+ * Theme & layout
+ * ---------------------------------------------------------------- */
+
+function applyTheme(theme) {  state.theme = theme === 'light' ? 'light' : 'dark';
+  els.html.dataset.theme = state.theme;
+  localStorage.setItem('trove-theme', state.theme);
+  els.themeToggle.innerHTML = ICON(state.theme === 'dark' ? 'sun' : 'moon');
+  els.themeToggle.setAttribute('aria-label', `Switch to ${state.theme === 'dark' ? 'light' : 'dark'} theme`);
+}
+
+function applyLayout(layout) {
+  state.layout = layout === 'list' ? 'list' : 'grid';
+  localStorage.setItem('trove-layout', state.layout);
+  els.layoutGrid?.classList.toggle('is-active', state.layout === 'grid');
+  els.layoutList?.classList.toggle('is-active', state.layout === 'list');
+  els.catalog.classList.toggle('is-list', state.layout === 'list');
+}
+
+function setShortcutLabels() {
+  const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (isMac) return;
+  const searchKbd = $('.search-kbd');
+  if (searchKbd) searchKbd.textContent = 'Ctrl K';
+  const hint = $('.dz-hint span');
+  if (hint) hint.innerHTML = 'or paste with <kbd>Ctrl</kbd><kbd>V</kbd>';
+}
+
+/* ---------------------------------------------------------------- *
+ * Sidebar
+ * ---------------------------------------------------------------- */
+
+function renderSidebar() {
+  const counts = Object.fromEntries(CATEGORY_ORDER.map((key) => [key, 0]));
+  let favorites = 0;
+  for (const item of state.items) {
+    counts[item.category] = (counts[item.category] || 0) + 1;
+    if (item.favorite) favorites += 1;
+  }
+
+  const smartCounts = { all: state.items.length, favorites, recent: 0 };
+  const recentCutoff = Date.now() - 7 * 86400_000;
+  smartCounts.recent = state.items.filter((item) => item.createdAt > recentCutoff).length;
+
+  els.smartNav.innerHTML = Object.entries(SMART_VIEWS).map(([key, view]) => `
+    <button class="nav-item ${state.view === key ? 'is-active' : ''}" type="button" data-view="${key}" style="--cat: var(--accent)">
+      <svg class="icon nav-icon" aria-hidden="true"><use href="#i-${view.icon}"/></svg>
+      <span class="nav-label">${view.label}</span>
+      <span class="nav-count">${smartCounts[key]}</span>
+    </button>
+  `).join('');
+
+  els.categoryNav.innerHTML = CATEGORY_ORDER.map((key) => {
+    const cat = CATEGORIES[key];
+    const active = state.view === `cat:${key}`;
+    return `
+      <button class="nav-item ${active ? 'is-active' : ''}" type="button" data-view="cat:${key}" style="${catStyle(key)}">
+        <svg class="icon nav-icon" aria-hidden="true"><use href="#i-${cat.icon}"/></svg>
+        <span class="nav-label">${cat.label}</span>
+        <span class="nav-count">${counts[key]}</span>
+      </button>`;
+  }).join('');
+
+  const activeCollections = CATEGORY_ORDER.filter((key) => counts[key] > 0).length;
+  els.collectionCount.textContent = `${activeCollections} active`;
+  els.statItems.textContent = state.items.length.toLocaleString();
+  els.statSize.textContent = fmtBytes(totalSize());
+}
+
+/* ---------------------------------------------------------------- *
+ * Catalog
+ * ---------------------------------------------------------------- */
+
+function getFiltered() {
+  let items = state.items;
+
+  if (state.view === 'favorites') items = items.filter((item) => item.favorite);
+  else if (state.view === 'recent') {
+    const cutoff = Date.now() - 7 * 86400_000;
+    items = items.filter((item) => item.createdAt > cutoff);
+  } else if (state.view.startsWith('cat:')) {
+    const category = state.view.slice(4);
+    items = items.filter((item) => item.category === category);
+  }
+
+  const tokens = state.query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length) {
+    items = items.filter((item) => {
+      const hay = searchHaystack(item);
+      return tokens.every((token) => hay.includes(token));
+    });
+  }
+
+  const sorted = [...items];
+  switch (state.sort) {
+    case 'oldest': sorted.sort((a, b) => a.createdAt - b.createdAt); break;
+    case 'name': sorted.sort((a, b) => (a.title || '').localeCompare(b.title || '')); break;
+    case 'largest': sorted.sort((a, b) => itemSize(b) - itemSize(a)); break;
+    case 'category': sorted.sort((a, b) => (CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)) || (b.createdAt - a.createdAt)); break;
+    default: sorted.sort((a, b) => b.createdAt - a.createdAt);
+  }
+  return sorted;
+}
+
+function viewMeta() {
+  if (state.view === 'favorites') return SMART_VIEWS.favorites;
+  if (state.view === 'recent') return SMART_VIEWS.recent;
+  if (state.view.startsWith('cat:')) {
+    const cat = categoryOf(state.view.slice(4));
+    return { label: cat.label, eyebrow: 'Collection', blurb: cat.blurb };
+  }
+  return SMART_VIEWS.all;
+}
+
+function render() {
+  const meta = viewMeta();
+  els.viewTitle.textContent = meta.label;
+  els.viewBlurb.textContent = meta.blurb;
+  els.viewEyebrow.textContent = meta.eyebrow;
+
+  const filtered = getFiltered();
+  const query = state.query.trim();
+  els.catalog.classList.toggle('no-anim', !state.animateNext);
+  state.animateNext = false;
+  els.resultCount.textContent = query
+    ? `${filtered.length} of ${state.items.length}`
+    : `${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
+  els.filterClear.hidden = !query;
+  els.searchWrap.classList.toggle('has-value', Boolean(els.search.value));
+  els.searchClear.hidden = !els.search.value;
+
+  if (state.loading) {
+    els.catalog.innerHTML = `<div class="empty"><p>Opening your trove…</p></div>`;
+    return;
+  }
+
+  if (!state.items.length) {
+    els.catalog.innerHTML = emptyCatalogHTML();
+    return;
+  }
+
+  if (!filtered.length) {
+    els.catalog.innerHTML = noResultsHTML(query);
+    return;
+  }
+
+  els.catalog.innerHTML = filtered.map((item, index) => cardHTML(item, index)).join('');
+  hydrateImages(filtered);
+}
+
+function cardHTML(item, index) {
+  const cat = categoryOf(item.category);
+  const tags = (item.tags || []).slice(0, 3);
+  const fav = Boolean(item.favorite);
+  const sub = itemSub(item);
+  const time = timeAgo(item.createdAt);
+  return `
+    <article class="card" data-id="${esc(item.id)}" tabindex="0" role="button" aria-label="${esc(item.title)}" style="${catStyle(item.category)}; --i: ${Math.min(index, 24)}">
+      <div class="card-preview">
+        ${previewHTML(item)}
+      </div>
+      <div class="card-body">
+        <h3 class="card-title" title="${esc(item.title)}">${esc(item.title)}</h3>
+        <div class="card-meta">
+          <span class="cat-dot"></span>
+          <span class="meta-cat">${cat.label}</span>
+          ${sub ? `<span class="meta-sep">·</span><span class="meta-sub">${esc(sub)}</span>` : ''}
+          <time datetime="${new Date(item.createdAt).toISOString()}" title="${esc(new Date(item.createdAt).toLocaleString())}">${time}</time>
+        </div>
+        <div class="card-tags">
+          ${tags.map((tag) => `<span class="tag-pill">${esc(tag)}</span>`).join('')}
+        </div>
+      </div>
+      <button class="icon-btn fav-btn ${fav ? 'is-active' : ''}" type="button" data-fav="${esc(item.id)}"
+        aria-label="${fav ? 'Remove from favorites' : 'Add to favorites'}" aria-pressed="${fav}" title="Favorite">
+        ${ICON('star')}
+      </button>
+    </article>`;
+}
+
+function previewHTML(item) {
+  const cat = categoryOf(item.category);
+
+  if (isImageItem(item)) {
+    return `
+      <div class="card-media-icon">${ICON(cat.icon)}</div>
+      <img class="card-thumb" data-thumb="${esc(item.id)}" alt="" />
+      <span class="ext-badge">${esc((item.ext || extOf(item.fileName || '')).toUpperCase() || 'IMG')}</span>`;
+  }
+
+  if (item.kind === 'link') {
+    return `
+      <div class="card-link-content">
+        ${linkTile(item)}
+        <span class="card-host">${esc(item.domain || '')}</span>
+      </div>`;
+  }
+
+  if (item.kind === 'text') {
+    const snippet = (item.text || '').replace(/\s+/g, ' ').slice(0, 220);
+    return `
+      <div class="card-media-icon list-only">${ICON(cat.icon)}</div>
+      <div class="card-quote">${esc(snippet)}</div>
+      <span class="card-note-label">Note</span>`;
+  }
+
+  if (item.preview && String(item.preview).trim()) {
+    const snippet = item.preview.replace(/\s+/g, ' ').slice(0, 220);
+    return `
+      <div class="card-media-icon list-only">${ICON(cat.icon)}</div>
+      <div class="card-quote">${esc(snippet)}</div>
+      <span class="ext-badge">${esc((item.ext || '').toUpperCase())}</span>`;
+  }
+
+  return `
+    <div class="card-media-icon">${ICON(cat.icon)}</div>
+    <span class="ext-badge">${esc((item.ext || '').toUpperCase() || 'FILE')}</span>`;
+}
+
+function linkTile(item) {
+  const domain = item.domain || '';
+  const letter = (domain.replace(/^www\./, '')[0] || '?').toUpperCase();
+  return `
+    <div class="card-favicon">
+      <span class="favicon-fallback">${esc(letter)}</span>
+      <img src="${faviconUrl(domain)}" alt="" loading="lazy" referrerpolicy="no-referrer"
+        onerror="this.style.display='none'" />
+    </div>`;
+}
+
+async function hydrateImages(items) {
+  const images = items.filter(isImageItem).slice(0, 80);
+  await Promise.all(images.map(async (item) => {
+    const img = $(`img.card-thumb[data-thumb="${CSS.escape(item.id)}"]`);
+    if (!img) return;
+    const url = await getObjectUrl(item);
+    if (!url) return;
+    img.onload = () => img.classList.add('is-loaded');
+    img.src = url;
+    if (img.complete) img.classList.add('is-loaded');
+  }));
+}
+
+function emptyCatalogHTML() {
+  return `
+    <div class="empty">
+      <div class="empty-art">
+        <div class="empty-float f1">${ICON('link')}</div>
+        <div class="empty-float f2">${ICON('image')}</div>
+        <div class="empty-float f3">${ICON('file')}</div>
+        <div class="empty-box">${ICON('inbox')}</div>
+      </div>
+      <h2>Your trove is empty</h2>
+      <p>Drop a link, a file, a screenshot or a scribbled note above. Trove reads the clues and files it in the right collection.</p>
+      <div class="empty-actions">
+        <button class="btn primary" type="button" data-demo>${ICON('sparkles')} Load a few examples</button>
+        <button class="btn ghost" type="button" data-empty-files>${ICON('folder')} Choose files</button>
+      </div>
+    </div>`;
+}
+
+function noResultsHTML(query) {
+  const meta = viewMeta();
+  return `
+    <div class="empty">
+      <div class="empty-art">
+        <div class="empty-float f1">${ICON('search')}</div>
+        <div class="empty-float f2">${ICON('tag')}</div>
+        <div class="empty-box">${ICON('box')}</div>
+      </div>
+      <h2>No matches${query ? ` for “${esc(query)}”` : ''}</h2>
+      <p>Nothing in ${esc(meta.label)} fits that search. Try a shorter word, a tag, or a domain.</p>
+      <div class="empty-actions">
+        <button class="btn ghost" type="button" data-clear-search>${ICON('close')} Clear search</button>
+      </div>
+    </div>`;
+}
+
+/* ---------------------------------------------------------------- *
+ * Events
+ * ---------------------------------------------------------------- */
+
+let searchTimer = 0;
+let dragDepth = 0;
+
+function bindEvents() {
+  els.sidebar.addEventListener('click', (event) => {
+    const target = event.target.closest('[data-view]');
+    if (!target) return;
+    event.preventDefault();
+    setView(target.dataset.view);
+    if (window.innerWidth <= 940) closeSidebar();
+  });
+
+  els.search.addEventListener('input', () => {
+    els.searchWrap.classList.toggle('has-value', Boolean(els.search.value));
+    els.searchClear.hidden = !els.search.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      state.query = els.search.value;
+      render();
+    }, 80);
+  });
+
+  els.searchClear.addEventListener('click', () => {
+    clearSearch();
+    els.search.focus();
+  });
+
+  els.filterClear.addEventListener('click', clearSearch);
+  els.sort.addEventListener('change', () => {
+    state.sort = els.sort.value;
+    render();
+  });
+
+  els.layoutGrid.addEventListener('click', () => {
+    applyLayout('grid');
+    render();
+  });
+  els.layoutList.addEventListener('click', () => {
+    applyLayout('list');
+    render();
+  });
+
+  els.themeToggle.addEventListener('click', () => {
+    applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+  });
+
+  els.menuBtn.addEventListener('click', openSidebar);
+  els.sidebarScrim.addEventListener('click', closeSidebar);
+
+  els.pickFiles.addEventListener('click', () => els.fileInput.click());
+  els.fileInput.addEventListener('change', () => {
+    if (els.fileInput.files?.length) ingestFiles([...els.fileInput.files]);
+    els.fileInput.value = '';
+  });
+
+  els.addLink.addEventListener('click', () => openAddDialog('link'));
+  els.addNote.addEventListener('click', () => openAddDialog('note'));
+
+  els.exportBtn.addEventListener('click', exportCatalog);
+  els.importBtn.addEventListener('click', () => els.importInput.click());
+  els.importInput.addEventListener('change', () => {
+    const file = els.importInput.files?.[0];
+    if (file) importCatalog(file);
+    els.importInput.value = '';
+  });
+  els.clearBtn.addEventListener('click', confirmClearCatalog);
+
+  els.catalog.addEventListener('click', handleCatalogClick);
+  els.catalog.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.target.closest('button')) return;
+    const card = event.target.closest('.card');
+    if (!card) return;
+    event.preventDefault();
+    openDrawer(card.dataset.id);
+  });
+
+  /* Global drag & drop */
+  window.addEventListener('dragenter', onDragEnter);
+  window.addEventListener('dragover', onDragOver);
+  window.addEventListener('dragleave', onDragLeave);
+  window.addEventListener('drop', onDrop);
+  window.addEventListener('dragend', hideDropOverlay);
+  window.addEventListener('blur', hideDropOverlay);
+
+  document.addEventListener('paste', onPaste);
+
+  /* Detail drawer */
+  els.dClose.addEventListener('click', closeDrawer);
+  els.drawerScrim.addEventListener('click', closeDrawer);
+  els.dFav.addEventListener('click', () => {
+    if (state.selectedId) toggleFavorite(state.selectedId, { fromDrawer: true });
+  });
+  els.dDelete.addEventListener('click', () => {
+    const item = selectedItem();
+    if (item) removeItem(item);
+  });
+  els.dOpen.addEventListener('click', openSelected);
+  els.dCopy.addEventListener('click', copySelected);
+
+  bindDrawerFields();
+  bindAddDialog();
+  bindConfirmDialog();
+
+  document.addEventListener('keydown', onKeyDown);
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 940) closeSidebar();
+  });
+}
+
+function setView(view) {
+  state.view = view || 'all';
+  state.animateNext = true;
+  renderSidebar();
+  render();
+}
+
+function clearSearch() {
+  els.search.value = '';
+  state.query = '';
+  els.searchWrap.classList.remove('has-value');
+  els.searchClear.hidden = true;
+  render();
+}
+
+function handleCatalogClick(event) {
+  const fav = event.target.closest('[data-fav]');
+  if (fav) {
+    event.stopPropagation();
+    toggleFavorite(fav.dataset.fav);
+    return;
+  }
+  if (event.target.closest('[data-demo]')) {
+    loadDemoCatalog();
+    return;
+  }
+  if (event.target.closest('[data-empty-files]')) {
+    els.fileInput.click();
+    return;
+  }
+  if (event.target.closest('[data-clear-search]')) {
+    clearSearch();
+    return;
+  }
+  const card = event.target.closest('.card');
+  if (card) openDrawer(card.dataset.id);
+}
+
+function openSidebar() {
+  els.sidebar.classList.add('is-open');
+  els.sidebarScrim.hidden = false;
+}
+function closeSidebar() {
+  els.sidebar.classList.remove('is-open');
+  els.sidebarScrim.hidden = true;
+}
+
+async function toggleFavorite(id, { fromDrawer = false } = {}) {
+  const item = state.items.find((entry) => entry.id === id);
+  if (!item) return;
+  item.favorite = !item.favorite;
+  const buttons = $$(`[data-fav="${CSS.escape(id)}"]`);
+  for (const button of buttons) {
+    button.classList.toggle('is-active', item.favorite);
+    button.setAttribute('aria-pressed', String(item.favorite));
+    button.setAttribute('aria-label', item.favorite ? 'Remove from favorites' : 'Add to favorites');
+  }
+  if (fromDrawer || state.selectedId === id) {
+    els.dFav.classList.toggle('is-active', item.favorite);
+    els.dFav.setAttribute('aria-pressed', String(item.favorite));
+  }
+  await saveNow(item);
+  renderSidebar();
+  if (state.view === 'favorites') render();
+}
+
+/* ---------------------------------------------------------------- *
+ * Drag, drop & paste
+ * ---------------------------------------------------------------- */
+
+function hasDragData(event) {
+  const types = [...(event.dataTransfer?.types || [])];
+  return types.includes('Files') || types.includes('text/uri-list') || types.includes('text/plain') || types.includes('text/html');
+}
+
+function onDragEnter(event) {
+  if (!hasDragData(event)) return;
+  event.preventDefault();
+  dragDepth += 1;
+  els.dropOverlay.classList.add('is-visible');
+  els.dropOverlay.setAttribute('aria-hidden', 'false');
+}
+
+function onDragOver(event) {
+  if (!hasDragData(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  if (!els.dropOverlay.classList.contains('is-visible')) onDragEnter(event);
+}
+
+function onDragLeave() {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) hideDropOverlay();
+}
+
+function hideDropOverlay() {
+  dragDepth = 0;
+  els.dropOverlay.classList.remove('is-visible');
+  els.dropOverlay.setAttribute('aria-hidden', 'true');
+}
+
+function onDrop(event) {
+  event.preventDefault();
+  hideDropOverlay();
+  const transfer = event.dataTransfer;
+  if (!transfer) return;
+
+  const files = [...(transfer.files || [])];
+  if (files.length) {
+    ingestFiles(files);
+    return;
+  }
+
+  const entries = extractLinksFromTransfer(transfer);
+  if (entries.length) {
+    ingestUrls(entries);
+    return;
+  }
+
+  const text = transfer.getData('text/plain');
+  if (text.trim()) {
+    if (isOnlyUrls(text)) ingestUrls(urlsInText(text).map((url) => ({ url })));
+    else ingestText(text);
+    return;
+  }
+
+  toast('Couldn’t read that drop. Try a file or a link.', { icon: 'box' });
+}
+
+function extractLinksFromTransfer(transfer) {
+  const uriList = (transfer.getData('text/uri-list') || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+
+  let anchors = [];
+  const html = transfer.getData('text/html');
+  if (html) {
+    try {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      anchors = [...doc.querySelectorAll('a[href]')]
+        .map((anchor) => ({
+          url: anchor.getAttribute('href') || '',
+          title: (anchor.textContent || '').replace(/\s+/g, ' ').trim(),
+        }))
+        .filter((entry) => /^https?:\/\//i.test(entry.url));
+    } catch {}
+  }
+
+  if (uriList.length) {
+    return uriList
+      .filter((uri) => /^https?:\/\//i.test(uri))
+      .map((uri, index) => {
+        const match = anchors.find((anchor) => sameUrl(anchor.url, uri)) || anchors[index];
+        return { url: uri, title: match?.title && !isOnlyUrls(match.title) ? match.title : '' };
+      });
+  }
+  if (anchors.length) return anchors.slice(0, 20);
+
+  const plain = transfer.getData('text/plain');
+  if (plain && isOnlyUrls(plain)) return urlsInText(plain).map((url) => ({ url }));
+  return [];
+}
+
+function sameUrl(a, b) {
+  try {
+    const ua = new URL(a);
+    const ub = new URL(b);
+    return ua.hostname === ub.hostname && ua.pathname.replace(/\/$/, '') === ub.pathname.replace(/\/$/, '') && ua.search === ub.search;
+  } catch {
+    return a === b;
+  }
+}
+
+function onPaste(event) {
+  if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+  if (document.querySelector('dialog[open]')) return;
+
+  const files = [...(event.clipboardData?.files || [])];
+  if (files.length) {
+    event.preventDefault();
+    ingestFiles(files);
+    return;
+  }
+
+  const text = event.clipboardData?.getData('text/plain') || '';
+  if (!text.trim()) return;
+  event.preventDefault();
+
+  if (isOnlyUrls(text)) ingestUrls(urlsInText(text).map((url) => ({ url })));
+  else ingestText(text, null, { source: 'paste' });
+}
+
+function urlsInText(text) {
+  const matches = text.match(/https?:\/\/[^\s<>"')\]]+/gi) || [];
+  return [...new Set(matches.map((url) => url.replace(/[.,;:!?]+$/, '')))];
+}
+
+function isOnlyUrls(text) {
+  const lines = String(text).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) return false;
+  return lines.every((line) => /^(https?:\/\/|www\.)[^\s]+$/i.test(line));
+}
+
+/* ---------------------------------------------------------------- *
+ * Ingest
+ * ---------------------------------------------------------------- */
+
+async function buildFileItem(file) {
+  const cls = classifyFile(file);
+  let category = cls.category;
+  let tags = cls.tags;
+  let reason = cls.reason;
+  let preview = '';
+
+  if (isTextLikeFile(file) && file.size < 2_500_000) {
+    try { preview = (await file.text()).slice(0, 24_000); } catch {}
+    if (preview && ['txt', 'md', 'markdown', 'rtf', 'log'].includes(cls.ext)) {
+      const guess = classifyText(preview);
+      if (guess.reason.startsWith('Spotted')) {
+        category = guess.category;
+        tags = mergeTags(tags, guess.tags);
+        reason = `${guess.reason} in the file`;
+      }
+    }
+  }
+
+  const now = Date.now();
+  return {
+    id: uid(),
+    kind: 'file',
+    title: titleFromFileName(file.name),
+    fileName: file.name,
+    mime: file.type || '',
+    size: file.size || 0,
+    ext: cls.ext || extOf(file.name),
+    category,
+    autoCategory: category,
+    tags,
+    reason,
+    preview,
+    favorite: false,
+    notes: '',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+async function ingestFiles(files, { notify = true } = {}) {
+  const list = [...files].filter(Boolean);
+  if (!list.length) return;
+  const added = [];
+
+  for (const file of list) {
+    let item = null;
+    try {
+      item = await buildFileItem(file);
+      await db.putItem(stripRuntime(item));
+      await db.putBlob(item.id, file);
+      state.blobs.set(item.id, file);
+      state.items.unshift(item);
+      added.push(item);
+    } catch (err) {
+      console.error('Could not add file', file?.name, err);
+      if (item) {
+        await db.deleteItem(item.id).catch(() => {});
+      }
+    }
+  }
+
+  if (!added.length) {
+    toast('Couldn’t save those files. Storage may be full.', { icon: 'box', duration: 6000 });
+    return;
+  }
+  renderSidebar();
+  render();
+  if (notify) notifyAdded(added);
+}
+
+async function ingestUrls(entries, { notify = true } = {}) {
+  const added = [];
+  for (const entry of entries) {
+    const url = normalizeUrl(entry.url);
+    if (!url) continue;
+    const href = url.href;
+    const existing = state.items.find((item) => item.kind === 'link' && item.url === href);
+    if (existing) {
+      if (notify) toast(`Already filed under ${categoryOf(existing.category).label}`, { icon: 'check' });
+      continue;
+    }
+
+    const cls = classifyUrl(url, entry.title || '');
+    const rawTitle = (entry.title || '').trim();
+    const title = (rawTitle && rawTitle.length > 1 && !/^https?:\/\//i.test(rawTitle) ? rawTitle : titleFromUrl(url)).slice(0, 160);
+    const now = Date.now() + added.length;
+    const item = {
+      id: uid(),
+      kind: 'link',
+      title,
+      url: href,
+      domain: url.hostname.replace(/^www\./, ''),
+      category: cls.category,
+      autoCategory: cls.category,
+      tags: cls.tags,
+      reason: cls.reason,
+      favorite: false,
+      notes: '',
+      createdAt: now,
+      updatedAt: now,
+    };
+    try {
+      await db.putItem(stripRuntime(item));
+      state.items.unshift(item);
+      added.push(item);
+    } catch (err) {
+      console.error('Could not add link', href, err);
+    }
+  }
+
+  if (!added.length) return;
+  renderSidebar();
+  render();
+  if (notify) notifyAdded(added);
+}
+
+function titleFromText(text) {
+  const first = text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) || '';
+  const cleaned = first
+    .replace(/^#{1,6}\s*/, '')
+    .replace(/^[-*+]\s+(\[[ x]\]\s*)?/i, '')
+    .replace(/^>\s*/, '')
+    .replace(/\*\*/g, '')
+    .replace(/[`_]/g, '')
+    .trim();
+  if (!cleaned) return 'Untitled note';
+  return cleaned.length > 88 ? cleaned.slice(0, 86).trimEnd() + '…' : cleaned;
+}
+
+async function ingestText(text, title = null, { notify = true } = {}) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  const cls = classifyText(clean);
+  const now = Date.now();
+  const item = {
+    id: uid(),
+    kind: 'text',
+    title: title?.trim() || titleFromText(clean),
+    text: clean.slice(0, 200_000),
+    preview: clean.slice(0, 24_000),
+    category: cls.category,
+    autoCategory: cls.category,
+    tags: cls.tags,
+    reason: cls.reason,
+    favorite: false,
+    notes: '',
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    await db.putItem(stripRuntime(item));
+    state.items.unshift(item);
+    renderSidebar();
+    render();
+    if (notify) notifyAdded([item]);
+  } catch (err) {
+    console.error('Could not add note', err);
+    toast('Couldn’t save that note.', { icon: 'box' });
+  }
+}
+
+function notifyAdded(added) {
+  const counts = {};
+  for (const item of added) counts[item.category] = (counts[item.category] || 0) + 1;
+  const summary = Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([key, n]) => CATEGORIES[key].label + (n > 1 ? ` ×${n}` : ''))
+    .join(', ');
+  toast(`${added.length === 1 ? 'Filed' : `Filed ${added.length} items`} · ${summary}`, { icon: 'check' });
+}
+
+/* ---------------------------------------------------------------- *
+ * Detail drawer
+ * ---------------------------------------------------------------- */
+
+function selectedItem() {
+  return state.items.find((item) => item.id === state.selectedId) || null;
+}
+
+function openDrawer(id) {
+  const item = state.items.find((entry) => entry.id === id);
+  if (!item) return;
+  state.selectedId = id;
+  els.drawer.inert = false;
+  els.drawer.classList.add('is-open');
+  els.drawer.setAttribute('aria-hidden', 'false');
+  els.drawerScrim.hidden = false;
+  requestAnimationFrame(() => els.drawerScrim.classList.add('is-visible'));
+  populateDrawer(item);
+}
+
+function closeDrawer() {
+  state.selectedId = null;
+  els.drawer.inert = true;
+  els.drawer.classList.remove('is-open');
+  els.drawer.setAttribute('aria-hidden', 'true');
+  els.drawerScrim.classList.remove('is-visible');
+  setTimeout(() => {
+    if (!els.drawer.classList.contains('is-open')) els.drawerScrim.hidden = true;
+  }, 300);
+}
+
+function populateDrawer(item) {
+  const cat = categoryOf(item.category);
+  els.dCatChip.style.setProperty('--cat', `var(--c-${item.category})`);
+  els.dCatChip.querySelector('use').setAttribute('href', `#i-${cat.icon}`);
+  els.dCatLabel.textContent = cat.label;
+
+  els.dFav.classList.toggle('is-active', Boolean(item.favorite));
+  els.dFav.setAttribute('aria-pressed', String(Boolean(item.favorite)));
+
+  els.dTitle.value = item.title || '';
+  els.dMeta.innerHTML = detailMetaHTML(item);
+
+  const manual = item.autoCategory && item.category !== item.autoCategory;
+  els.dWhyText.textContent = manual
+    ? `You re-filed this under ${cat.label}. Originally auto-filed under ${categoryOf(item.autoCategory).label}.`
+    : `Auto-filed · ${item.reason || 'No strong match'}`;
+
+  els.dCategory.value = item.category;
+  els.dNotes.value = item.notes || '';
+  renderTagsEditor(item);
+  els.dFacts.innerHTML = factsHTML(item);
+  configureDetailActions(item);
+  renderPreview(item);
+}
+
+function detailMetaHTML(item) {
+  const kindLabel = item.kind === 'link' ? 'Link' : item.kind === 'text' ? 'Note' : (item.ext || 'File').toUpperCase() + ' file';
+  const kindIcon = item.kind === 'link' ? 'link' : item.kind === 'text' ? 'pen' : 'file';
+  const bits = [
+    `<span>${ICON(kindIcon)}${esc(kindLabel)}</span>`,
+    `<span>${ICON('clock')}${esc(timeAgo(item.createdAt))}</span>`,
+  ];
+  if (item.kind === 'link' && item.domain) bits.push(`<span>${ICON('external')}${esc(item.domain)}</span>`);
+  if (item.kind === 'file') bits.push(`<span>${esc(fmtBytes(item.size || 0))}</span>`);
+  if (item.kind === 'text') bits.push(`<span>${wordCount(item.text || '')} words</span>`);
+  return bits.join('<span class="meta-sep">·</span>');
+}
+
+function factsHTML(item) {
+  const rows = [['Added', new Date(item.createdAt).toLocaleString()]];
+  if (item.kind === 'link') {
+    rows.push(['Domain', item.domain || '—']);
+    if (item.url) {
+      try {
+        const url = new URL(item.url);
+        rows.push(['Path', decodeURIComponent(url.pathname) || '/']);
+      } catch {}
+    }
+  }
+  if (item.kind === 'file') {
+    rows.push(['File', item.fileName || '—']);
+    rows.push(['Type', item.mime || (item.ext ? `.${item.ext}` : 'Unknown')]);
+    rows.push(['Size', fmtBytes(item.size || 0)]);
+  }
+  if (item.kind === 'text') {
+    rows.push(['Words', String(wordCount(item.text || ''))]);
+    rows.push(['Characters', String((item.text || '').length)]);
+  }
+  rows.push(['Auto-file', item.reason || 'No strong match']);
+  return `<dl>${rows.map(([label, value]) => `
+    <div class="fact-row">
+      <dt>${esc(label)}</dt>
+      <dd title="${esc(value)}" class="${label === 'File' || label === 'Type' ? 'mono' : ''}">${esc(value)}</dd>
+    </div>`).join('')}</dl>`;
+}
+
+function configureDetailActions(item) {
+  const label = els.dOpen.querySelector('span');
+  const use = els.dOpen.querySelector('use');
+  if (item.kind === 'link') {
+    label.textContent = 'Open link';
+    use.setAttribute('href', '#i-external');
+    els.dCopy.hidden = false;
+    els.dCopy.querySelector('span').textContent = 'Copy link';
+  } else if (item.kind === 'file') {
+    label.textContent = 'Download';
+    use.setAttribute('href', '#i-download');
+    els.dCopy.hidden = false;
+    els.dCopy.querySelector('span').textContent = 'Copy name';
+  } else {
+    label.textContent = 'Copy text';
+    use.setAttribute('href', '#i-copy');
+    els.dCopy.hidden = true;
+  }
+}
+
+async function renderPreview(item) {
+  const cat = categoryOf(item.category);
+  const token = item.id;
+  els.dPreview.style.setProperty('--cat', `var(--c-${item.category})`);
+  els.dPreview.innerHTML = `<div class="preview-empty">Preparing preview…</div>`;
+
+  if (item.kind === 'link') {
+    els.dPreview.innerHTML = `
+      <div class="preview-link">
+        ${linkTile(item)}
+        <div class="preview-link-host">${esc(item.domain || 'link')}</div>
+        <div class="preview-link-url" title="${esc(item.url || '')}">${esc(item.url || '')}</div>
+      </div>`;
+    return;
+  }
+
+  if (item.kind === 'text') {
+    els.dPreview.innerHTML = `<textarea class="note-body" spellcheck="true" aria-label="Note text">${esc(item.text || '')}</textarea>`;
+    const editor = $('.note-body', els.dPreview);
+    let timer = 0;
+    editor?.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        item.text = editor.value.slice(0, 200_000);
+        item.preview = item.text.slice(0, 24_000);
+        saveSoon(item, 500);
+        updateCardText(item);
+      }, 220);
+    });
+    editor?.addEventListener('blur', () => saveSoon(item, 0));
+    return;
+  }
+
+  const blob = state.blobs.get(item.id) || await db.getBlob(item.id).catch(() => null);
+  if (state.selectedId !== token) return;
+  if (!blob) {
+    els.dPreview.innerHTML = `<div class="preview-file">
+      <div class="preview-file-icon">${ICON(cat.icon)}</div>
+      <div class="preview-file-name">${esc(item.fileName || 'File')}</div>
+      <div class="preview-file-ext">file contents not found</div>
+    </div>`;
+    return;
+  }
+  state.blobs.set(item.id, blob);
+  const url = await getObjectUrl(item);
+  if (state.selectedId !== token) return;
+
+  if (isImageItem(item)) {
+    els.dPreview.innerHTML = `<img class="preview-media preview-image" src="${url}" alt="${esc(item.title)}" />`;
+    $('.preview-image', els.dPreview)?.addEventListener('click', () => window.open(url, '_blank', 'noopener'));
+    return;
+  }
+
+  if (isVideoItem(item)) {
+    els.dPreview.innerHTML = `<video class="preview-media preview-video" controls preload="metadata" src="${url}"></video>`;
+    return;
+  }
+
+  if (isAudioItem(item)) {
+    els.dPreview.innerHTML = `
+      <div class="preview-audio">
+        <div class="preview-audio-top">
+          <div class="preview-audio-icon">${ICON('audio')}</div>
+          <div class="preview-audio-name">${esc(item.fileName || item.title)}</div>
+        </div>
+        <audio controls src="${url}"></audio>
+      </div>`;
+    return;
+  }
+
+  if (item.ext === 'pdf' || item.mime === 'application/pdf') {
+    els.dPreview.innerHTML = `<iframe class="preview-frame" src="${url}#toolbar=0&navpanes=0" title="${esc(item.title)}"></iframe>`;
+    return;
+  }
+
+  if (item.preview && String(item.preview).trim()) {
+    els.dPreview.innerHTML = `<pre class="preview-note">${esc(item.preview.slice(0, 24_000))}</pre>`;
+    return;
+  }
+
+  els.dPreview.innerHTML = `
+    <div class="preview-file">
+      <div class="preview-file-icon">${ICON(cat.icon)}</div>
+      <div class="preview-file-name">${esc(item.fileName || 'File')}</div>
+      <div class="preview-file-ext">${esc((item.ext || '').toUpperCase() || 'FILE')} · ${esc(fmtBytes(item.size || 0))}</div>
+    </div>`;
+}
+
+function updateCardText(item) {
+  const card = els.catalog.querySelector(`.card[data-id="${CSS.escape(item.id)}"]`);
+  const quote = card?.querySelector('.card-quote');
+  if (quote) quote.textContent = (item.text || '').replace(/\s+/g, ' ').slice(0, 220);
+}
+
+function renderTagsEditor(item) {
+  const tags = item.tags || [];
+  els.dTags.innerHTML = `
+    ${tags.map((tag) => `
+      <span class="tag-chip">${esc(tag)}
+        <button type="button" data-remove-tag="${esc(tag)}" aria-label="Remove ${esc(tag)} tag">${ICON('close')}</button>
+      </span>`).join('')}
+    <input id="d-tag-input" type="text" placeholder="${tags.length ? 'Add tag' : 'Add a tag'}" autocomplete="off" spellcheck="false" />`;
+
+  const input = $('#d-tag-input', els.dTags);
+  const add = (raw) => {
+    const tagsToAdd = String(raw).split(',').map((part) => mergeTags([part])[0]).filter(Boolean);
+    if (!tagsToAdd.length) return;
+    let changed = false;
+    for (const tag of tagsToAdd) {
+      if (!item.tags.includes(tag)) { item.tags.push(tag); changed = true; }
+    }
+    if (!changed) { input.value = ''; return; }
+    saveSoon(item, 150);
+    renderTagsEditor(item);
+    $('#d-tag-input', els.dTags)?.focus();
+    render();
+  };
+  const remove = (tag) => {
+    item.tags = item.tags.filter((entry) => entry !== tag);
+    saveSoon(item, 150);
+    renderTagsEditor(item);
+    $('#d-tag-input', els.dTags)?.focus();
+    render();
+  };
+
+  input?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ',') {
+      event.preventDefault();
+      add(input.value);
+    } else if (event.key === 'Backspace' && !input.value && tags.length) {
+      event.preventDefault();
+      remove(tags[tags.length - 1]);
+    }
+  });
+  input?.addEventListener('blur', () => {
+    if (input.value.trim()) add(input.value);
+  });
+  els.dTags.querySelectorAll('[data-remove-tag]').forEach((button) => {
+    button.addEventListener('click', () => remove(button.dataset.removeTag));
+  });
+}
+
+function buildCategorySelect() {
+  els.dCategory.innerHTML = CATEGORY_ORDER
+    .map((key) => `<option value="${key}">${CATEGORIES[key].label}</option>`)
+    .join('');
+}
+
+function bindDrawerFields() {  els.dTitle.addEventListener('input', () => {
+    const item = selectedItem();
+    if (!item) return;
+    item.title = els.dTitle.value;
+    const card = els.catalog.querySelector(`.card[data-id="${CSS.escape(item.id)}"]`);
+    const heading = card?.querySelector('.card-title');
+    if (heading) {
+      heading.textContent = item.title;
+      heading.title = item.title;
+      card.setAttribute('aria-label', item.title);
+    }
+    saveSoon(item, 300);
+  });
+  els.dTitle.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      els.dTitle.blur();
+    }
+  });
+  els.dTitle.addEventListener('blur', () => {
+    const item = selectedItem();
+    if (!item) return;
+    if (!item.title.trim()) {
+      item.title = 'Untitled';
+      els.dTitle.value = item.title;
+    }
+    saveNow(item);
+    render();
+  });
+
+  els.dNotes.addEventListener('input', () => {
+    const item = selectedItem();
+    if (!item) return;
+    item.notes = els.dNotes.value;
+    saveSoon(item, 450);
+  });
+  els.dNotes.addEventListener('blur', () => {
+    const item = selectedItem();
+    if (item) saveSoon(item, 0);
+  });
+
+  els.dCategory.addEventListener('change', async () => {
+    const item = selectedItem();
+    if (!item) return;
+    item.category = els.dCategory.value;
+    await saveNow(item);
+    populateDrawer(item);
+    renderSidebar();
+    render();
+    toast(`Moved to ${categoryOf(item.category).label}`, { icon: categoryOf(item.category).icon });
+  });
+}
+
+async function openSelected() {
+  const item = selectedItem();
+  if (!item) return;
+  if (item.kind === 'link') {
+    window.open(item.url, '_blank', 'noopener');
+  } else if (item.kind === 'text') {
+    copyText(item.text || '');
+  } else {
+    downloadItem(item);
+  }
+}
+
+async function copySelected() {
+  const item = selectedItem();
+  if (!item) return;
+  const text = item.kind === 'link' ? item.url : item.kind === 'text' ? item.text : item.fileName;
+  copyText(text || '');
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied to clipboard', { icon: 'copy' });
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.append(area);
+    area.select();
+    document.execCommand('copy');
+    area.remove();
+    toast('Copied to clipboard', { icon: 'copy' });
+  }
+}
+
+async function downloadItem(item) {
+  const blob = state.blobs.get(item.id) || await db.getBlob(item.id);
+  if (!blob) {
+    toast('The file data is missing from storage.', { icon: 'box' });
+    return;
+  }
+  downloadBlob(blob, item.fileName || 'trove-file');
+}
+
+async function removeItem(item) {
+  const index = state.items.findIndex((entry) => entry.id === item.id);
+  if (index < 0) return;
+  closeDrawer();
+  const blob = state.blobs.get(item.id) || await db.getBlob(item.id).catch(() => null);
+  state.items.splice(index, 1);
+  state.blobs.delete(item.id);
+  const url = state.blobUrls.get(item.id);
+  if (url) URL.revokeObjectURL(url);
+  state.blobUrls.delete(item.id);
+  try { await db.deleteItem(item.id); } catch (err) { console.error(err); }
+  renderSidebar();
+  render();
+
+  toast(`Deleted “${clip(item.title, 42)}”`, {
+    icon: 'trash',
+    duration: 7500,
+    action: {
+      label: 'Undo',
+      run: async () => {
+        state.items.push(item);
+        state.items.sort((a, b) => b.createdAt - a.createdAt);
+        try {
+          await db.putItem(stripRuntime(item));
+          if (blob) await db.putBlob(item.id, blob);
+        } catch (err) { console.error(err); }
+        renderSidebar();
+        render();
+        toast('Put it back', { icon: 'undo' });
+      },
+    },
+  });
+}
+
+function clip(text, length) {
+  const value = String(text || '');
+  return value.length > length ? value.slice(0, length - 1).trimEnd() + '…' : value;
+}
+
+/* ---------------------------------------------------------------- *
+ * Add dialog + confirm dialog
+ * ---------------------------------------------------------------- */
+
+function openAddDialog(mode) {
+  state.addMode = mode;
+  els.addTitle.textContent = mode === 'link' ? 'Add a link' : 'New note';
+  els.addSubmit.textContent = mode === 'link' ? 'File link' : 'File note';
+  els.addError.hidden = true;
+  els.addFields.innerHTML = mode === 'link'
+    ? `<div class="field">
+        <label for="add-link-input">URL</label>
+        <input id="add-link-input" type="text" placeholder="https://example.com/interesting-thing" autocomplete="off" spellcheck="false" />
+      </div>`
+    : `<div class="field">
+        <label for="add-note-text">Note</label>
+        <textarea id="add-note-text" placeholder="Paste anything — a thought, a recipe, an address, some code…"></textarea>
+      </div>`;
+  els.addDialog.showModal();
+  setTimeout(() => {
+    const field = mode === 'link' ? $('#add-link-input') : $('#add-note-text');
+    field?.focus();
+  }, 30);
+}
+
+function bindAddDialog() {
+  els.addForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const mode = state.addMode;
+    if (mode === 'link') {
+      const input = $('#add-link-input');
+      const url = normalizeUrl(input?.value || '');
+      if (!url) {
+        showAddError('That doesn’t look like a web link. Try https://…');
+        return;
+      }
+      els.addDialog.close();
+      await ingestUrls([{ url: url.href }]);
+      return;
+    }
+    const text = $('#add-note-text')?.value.trim();
+    if (!text) {
+      showAddError('Write something first — even a single line.');
+      return;
+    }
+    els.addDialog.close();
+    await ingestText(text);
+  });
+
+  els.addFields.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      els.addForm.requestSubmit();
+    }
+  });
+
+  els.addDialog.addEventListener('close', () => {
+    state.addMode = null;
+    els.addError.hidden = true;
+    els.addFields.innerHTML = '';
+  });
+}
+
+function showAddError(message) {
+  els.addError.textContent = message;
+  els.addError.hidden = false;
+}
+
+let confirmResolve = null;
+
+function askConfirm({ title, copy, label = 'Do it', danger = true }) {
+  if (confirmResolve) {
+    confirmResolve(false);
+    confirmResolve = null;
+  }
+  els.confirmTitle.textContent = title;
+  els.confirmCopy.textContent = copy;
+  els.confirmOk.textContent = label;
+  els.confirmOk.className = danger ? 'btn danger' : 'btn primary';
+  els.confirmDialog.showModal();
+  return new Promise((resolve) => { confirmResolve = resolve; });
+}
+
+function bindConfirmDialog() {
+  els.confirmOk.addEventListener('click', () => {
+    const resolve = confirmResolve;
+    confirmResolve = null;
+    els.confirmDialog.close();
+    resolve?.(true);
+  });
+  els.confirmDialog.addEventListener('close', () => {
+    if (confirmResolve) {
+      const resolve = confirmResolve;
+      confirmResolve = null;
+      resolve(false);
+    }
+  });
+  document.addEventListener('click', (event) => {
+    const closer = event.target.closest('[data-close-dialog]');
+    if (closer) closer.closest('dialog')?.close();
+  });
+}
+
+async function confirmClearCatalog() {
+  if (!state.items.length) {
+    toast('Your trove is already empty.', { icon: 'box' });
+    return;
+  }
+  const ok = await askConfirm({
+    title: 'Clear your trove?',
+    copy: `This removes all ${state.items.length} items and any stored files from this browser. There’s no undo — export a backup first if you’re unsure.`,
+    label: 'Delete everything',
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await db.clearAll();
+    for (const url of state.blobUrls.values()) URL.revokeObjectURL(url);
+    state.blobUrls.clear();
+    state.blobs.clear();
+    state.items = [];
+    closeDrawer();
+    renderSidebar();
+    render();
+    toast('Trove cleared', { icon: 'trash' });
+  } catch (err) {
+    console.error(err);
+    toast('Could not clear storage.', { icon: 'box' });
+  }
+}
+
+/* ---------------------------------------------------------------- *
+ * Export / import
+ * ---------------------------------------------------------------- */
+
+function fileToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 15_000);
+}
+
+async function exportCatalog() {
+  if (!state.items.length) {
+    toast('Nothing to export yet — drop something first.', { icon: 'box' });
+    return;
+  }
+  const fileBytes = state.items.reduce((sum, item) => sum + (item.kind === 'file' ? (item.size || 0) : 0), 0);
+  if (fileBytes > 120 * 1024 * 1024) {
+    const ok = await askConfirm({
+      title: 'That’s a big trove',
+      copy: `This export includes ${fmtBytes(fileBytes)} of files and may take a while or strain your browser. You can continue, or cancel and remove large files first.`,
+      label: 'Export anyway',
+      danger: false,
+    });
+    if (!ok) return;
+  }
+
+  toast('Packing your trove…', { icon: 'download', duration: 2600 });
+  const items = [];
+  const files = {};
+  for (const item of state.items) {
+    items.push(stripRuntime(item));
+    if (item.kind === 'file') {
+      const blob = state.blobs.get(item.id) || await db.getBlob(item.id).catch(() => null);
+      if (blob) files[item.id] = await fileToDataUrl(blob);
+    }
+  }
+  const payload = {
+    app: 'trove',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    items,
+    files,
+  };
+  const stamp = new Date().toISOString().slice(0, 10);
+  downloadBlob(new Blob([JSON.stringify(payload)], { type: 'application/json' }), `trove-${stamp}.json`);
+  toast(`Exported ${items.length} item${items.length === 1 ? '' : 's'}`, { icon: 'check' });
+}
+
+async function importCatalog(file) {
+  try {
+    const text = await file.text();
+    const payload = JSON.parse(text);
+    if (!payload || !Array.isArray(payload.items)) throw new Error('Not a Trove export');
+
+    let imported = 0;
+    for (const raw of payload.items) {
+      if (!raw || typeof raw !== 'object') continue;
+      const now = Date.now();
+      const category = CATEGORIES[raw.category] ? raw.category : 'other';
+      const item = {
+        kind: 'file',
+        favorite: false,
+        notes: '',
+        tags: [],
+        preview: '',
+        createdAt: raw.createdAt || now,
+        updatedAt: now,
+        ...raw,
+        id: uid(),
+        category,
+        autoCategory: CATEGORIES[raw.autoCategory] ? raw.autoCategory : category,
+        tags: mergeTags(raw.tags),
+      };
+      delete item._saveTimer;
+      await db.putItem(item);
+      if (raw.kind === 'file' && payload.files?.[raw.id]) {
+        try {
+          const blob = await (await fetch(payload.files[raw.id])).blob();
+          await db.putBlob(item.id, blob);
+        } catch (err) { console.error('Could not restore file', raw.fileName, err); }
+      }
+      state.items.push(item);
+      imported += 1;
+    }
+    state.items.sort((a, b) => b.createdAt - a.createdAt);
+    renderSidebar();
+    render();
+    toast(`Imported ${imported} item${imported === 1 ? '' : 's'}`, { icon: 'check' });
+  } catch (err) {
+    console.error(err);
+    toast('That file doesn’t look like a Trove export.', { icon: 'box', duration: 6000 });
+  }
+}
+
+/* ---------------------------------------------------------------- *
+ * Example catalog
+ * ---------------------------------------------------------------- */
+
+async function loadDemoCatalog() {
+  const loading = toast('Setting up a few examples…', { icon: 'sparkles', duration: 3000 });
+  const links = [
+    { url: 'https://github.com/vercel/next.js', title: 'vercel/next.js' },
+    { url: 'https://www.figma.com/community', title: 'Figma Community — UI kits' },
+    { url: 'https://arxiv.org/abs/1706.03762', title: 'Attention Is All You Need' },
+    { url: 'https://www.youtube.com/watch?v=aircAruvnKk', title: 'But what is a neural network?' },
+    { url: 'https://www.allrecipes.com/recipe/10813/best-chocolate-chip-cookies/', title: 'Best Chocolate Chip Cookies' },
+    { url: 'https://www.airbnb.com/', title: 'Kyoto — machiya stay' },
+    { url: 'https://news.ycombinator.com/', title: 'Hacker News' },
+    { url: 'https://www.amazon.com/', title: 'Wishlist — desk setup' },
+  ];
+  await ingestUrls(links, { notify: false });
+  await ingestText(
+    'Todo — ship Trove\n- tidy the empty state\n- test a drag from Finder\n- make the README less boring',
+    'Ship Trove',
+    { notify: false },
+  );
+  await ingestText(
+    'Trip plan — Kyoto\nFlight: KIX, arrive Nov 12\nStay: machiya near Gion\nMust eat: tamago sando, kissaten breakfast\nDay trip: Nara deer park',
+    'Kyoto, five days',
+    { notify: false },
+  );
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#c8ff6a"/><stop offset=".5" stop-color="#38bdf8"/><stop offset="1" stop-color="#a78bfa"/>
+      </linearGradient>
+      <filter id="b"><feGaussianBlur stdDeviation="42"/></filter>
+    </defs>
+    <rect width="960" height="640" fill="#0b0f0b"/>
+    <circle cx="250" cy="300" r="210" fill="#c8ff6a" opacity=".5" filter="url(#b)"/>
+    <circle cx="720" cy="380" r="240" fill="#38bdf8" opacity=".42" filter="url(#b)"/>
+    <circle cx="520" cy="110" r="150" fill="#a78bfa" opacity=".38" filter="url(#b)"/>
+    <rect x="90" y="90" width="780" height="460" rx="28" fill="none" stroke="#ffffff" stroke-opacity=".16"/>
+    <text x="120" y="158" font-family="ui-sans-serif, system-ui" font-size="19" fill="#e8f0e0" opacity=".65" letter-spacing="6">AURORA STUDY / 01</text>
+    <text x="120" y="500" font-family="ui-sans-serif, system-ui" font-size="34" fill="#f4f8ee" opacity=".9" letter-spacing="-1">a little light, filed away</text>
+  </svg>`;
+  const image = new File([svg], 'aurora-moodboard.svg', { type: 'image/svg+xml' });
+  await ingestFiles([image], { notify: false });
+
+  renderSidebar();
+  render();
+  loading.dismiss();
+  toast(`Loaded ${links.length + 3} examples — poke around`, { icon: 'sparkles', duration: 4500 });
+}
+
+/* ---------------------------------------------------------------- *
+ * Toasts
+ * ---------------------------------------------------------------- */
+
+function toast(message, { icon = 'check', duration = 3800, action = null } = {}) {
+  const element = document.createElement('div');
+  element.className = 'toast';
+  element.innerHTML = `
+    <span class="toast-icon">${ICON(icon)}</span>
+    <span class="toast-msg"></span>
+    ${action ? '<button class="toast-action" type="button"></button>' : ''}`;
+  element.querySelector('.toast-msg').textContent = message;
+
+  let dismissed = false;
+  let timer = 0;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    clearTimeout(timer);
+    element.classList.add('is-out');
+    setTimeout(() => element.remove(), 220);
+  };
+
+  if (action) {
+    const button = element.querySelector('.toast-action');
+    button.textContent = action.label;
+    button.addEventListener('click', () => {
+      dismiss();
+      action.run?.();
+    });
+  }
+
+  els.toasts.append(element);
+  while (els.toasts.children.length > 3) els.toasts.firstElementChild?.remove();
+  timer = setTimeout(dismiss, duration);
+  return { element, dismiss };
+}
+
+/* ---------------------------------------------------------------- *
+ * Keyboard
+ * ---------------------------------------------------------------- */
+
+function onKeyDown(event) {
+  if (document.querySelector('dialog[open]')) return;
+  const typing = event.target.closest?.('input, textarea, select, [contenteditable="true"]');
+  const mod = event.metaKey || event.ctrlKey;
+
+  if (mod && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    els.search.focus();
+    els.search.select();
+    return;
+  }
+
+  if (event.key === 'Escape') {
+    if (els.drawer.classList.contains('is-open')) {
+      closeDrawer();
+      return;
+    }
+    if (els.sidebar.classList.contains('is-open')) {
+      closeSidebar();
+      return;
+    }
+    if (state.query) clearSearch();
+    return;
+  }
+
+  if (typing || mod) return;
+
+  if (event.key === '/') {
+    event.preventDefault();
+    els.search.focus();
+    els.search.select();
+  } else if (event.key.toLowerCase() === 'n') {
+    event.preventDefault();
+    openAddDialog('note');
+  } else if (event.key.toLowerCase() === 'l') {
+    event.preventDefault();
+    openAddDialog('link');
+  }
+}
+
+init();
+
+
