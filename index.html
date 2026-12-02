@@ -111,31 +111,31 @@
             <div id="world-options" role="listbox" aria-labelledby="world-pop-title">
               <button class="world-option" type="button" role="option" tabindex="-1" data-world="sea" aria-selected="true">
                 <span class="world-swatch" aria-hidden="true"></span>
-                <span class="world-copy"><strong>Deep Sea</strong><small>Currents and bioluminescence</small></span>
+                <span class="world-copy"><strong>Deep Sea</strong><small>Dive deeper with each item</small></span>
               </button>
               <button class="world-option" type="button" role="option" tabindex="-1" data-world="atlas" aria-selected="false">
                 <span class="world-swatch" aria-hidden="true"></span>
-                <span class="world-copy"><strong>Time Atlas</strong><small>Amber skies and ancient ruins</small></span>
+                <span class="world-copy"><strong>Time Atlas</strong><small>Travel through historical eras</small></span>
               </button>
               <button class="world-option" type="button" role="option" tabindex="-1" data-world="snake" aria-selected="false">
                 <span class="world-swatch" aria-hidden="true"></span>
-                <span class="world-copy"><strong>Neon Snake</strong><small>Glowing trails and an arena grid</small></span>
+                <span class="world-copy"><strong>Neon Snake</strong><small>Grow a trail across the grid</small></span>
               </button>
               <button class="world-option" type="button" role="option" tabindex="-1" data-world="blocks" aria-selected="false">
                 <span class="world-swatch" aria-hidden="true"></span>
-                <span class="world-copy"><strong>Block World</strong><small>Pixel skies and grassy terraces</small></span>
+                <span class="world-copy"><strong>Block World</strong><small>Build a taller tower</small></span>
               </button>
               <button class="world-option" type="button" role="option" tabindex="-1" data-world="arcade" aria-selected="false">
                 <span class="world-swatch" aria-hidden="true"></span>
-                <span class="world-copy"><strong>Arcade</strong><small>CRT scanlines and neon</small></span>
+                <span class="world-copy"><strong>Arcade</strong><small>Rack up arcade points</small></span>
               </button>
               <button class="world-option" type="button" role="option" tabindex="-1" data-world="space" aria-selected="false">
                 <span class="world-swatch" aria-hidden="true"></span>
-                <span class="world-copy"><strong>Deep Space</strong><small>Star fields and a ringed planet</small></span>
+                <span class="world-copy"><strong>Deep Space</strong><small>Reach orbital milestones</small></span>
               </button>
               <button class="world-option" type="button" role="option" tabindex="-1" data-world="farm" aria-selected="false">
                 <span class="world-swatch" aria-hidden="true"></span>
-                <span class="world-copy"><strong>Cozy Farm</strong><small>Warm light and rolling fields</small></span>
+                <span class="world-copy"><strong>Cozy Farm</strong><small>Plant rows across a field</small></span>
               </button>
             </div>
           </div>
@@ -226,6 +226,19 @@
         </div>
       </section>
 
+      <section class="world-journey" aria-labelledby="journey-metric">
+        <span class="journey-icon" id="journey-icon" aria-hidden="true"></span>
+        <div class="journey-copy">
+          <h2 id="journey-metric">Dive depth</h2>
+          <p id="journey-position">Sunlit waters</p>
+        </div>
+        <strong class="journey-total" id="journey-total">0 m</strong>
+        <div class="journey-next" id="journey-next">
+          <progress id="journey-progress" max="100" value="0" aria-labelledby="journey-destination"></progress>
+          <span id="journey-destination">Next: Twilight zone</span>
+        </div>
+      </section>
+
       <section class="catalog-head" aria-live="polite">
         <div class="catalog-title">
           <div class="eyebrow">
@@ -247,32 +260,33 @@
   <div class="drop-overlay" id="drop-overlay" aria-hidden="true">
     <div class="drop-overlay-inner">
       <div class="drop-orb">
-        <svg class="icon"><use href="#i-inbox"/></svg>
+        <svg class="icon"><use id="drop-orb-icon" href="#i-anchor"/></svg>
       </div>
-      <h2>Let it sink.</h2>
-      <p>Trove reads the clues and finds its habitat.</p>
-      <div class="drop-chips">
-        <span class="drop-chip">A link</span>
-        <span class="drop-chip">A file</span>
-        <span class="drop-chip">A screenshot</span>
-        <span class="drop-chip">A thought</span>
-        <span class="drop-chip">Anything</span>
-      </div>
+      <h2 id="drop-prompt">Release to dive</h2>
+      <p id="drop-reward">Descend 25 m per item filed.</p>
     </div>
   </div>
 
-  <div class="dive" id="dive" aria-hidden="true">
-    <div class="dive-scene">
-      <div class="dive-bubbles" id="dive-bubbles"></div>
-      <div class="dive-fish"><svg class="icon"><use href="#i-fish"/></svg></div>
-      <div class="dive-item" id="dive-item">
-        <span class="dive-item-icon" id="dive-icon"></span>
-        <span class="dive-item-title" id="dive-title">Something good</span>
-        <span class="dive-item-count" id="dive-count" hidden></span>
+  <div class="filing" id="filing" aria-hidden="true">
+    <div class="filing-scene">
+      <div class="filing-stage">
+        <div class="world-preview"><i></i><i></i><i></i></div>
+        <div class="filing-bubbles" id="filing-bubbles"></div>
+        <div class="filing-fish"><svg class="icon"><use href="#i-fish"/></svg></div>
+        <div class="filing-path"><i></i></div>
+        <div class="filing-item">
+          <span id="filing-icon"></span>
+          <span id="filing-title"></span>
+          <small id="filing-count" hidden></small>
+        </div>
       </div>
-      <div class="dive-habitat">
-        <span class="dive-habitat-label" id="dive-habitat-label">The Deep</span>
-        <span class="dive-habitat-blurb" id="dive-habitat-blurb">Everything else, for now.</span>
+      <div class="filing-result">
+        <span class="filing-habitat" id="filing-habitat"></span>
+        <strong class="filing-award" id="filing-award"></strong>
+        <div class="filing-route">
+          <span id="filing-from"></span><span aria-hidden="true">→</span><span id="filing-to"></span>
+        </div>
+        <span class="filing-position" id="filing-position"></span>
       </div>
     </div>
   </div>

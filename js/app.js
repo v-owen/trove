@@ -6,6 +6,7 @@ import {
   classifyWithAI, clearAIConfig, getAIStatus, listModels, loadAIConfig, saveAIConfig, testAIConfig,
 } from './ai.js';
 import * as db from './db.js';
+import { WORLDS, formatDistance, journeyAt } from './worlds.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -20,6 +21,7 @@ const state = {
   layout: localStorage.getItem('trove-layout') || 'grid',
   theme: localStorage.getItem('trove-theme') || 'light',
   world: localStorage.getItem('trove-world') || 'sea',
+  journeys: {},
   selectedId: null,
   blobs: new Map(),
   blobUrls: new Map(),
@@ -65,6 +67,16 @@ const els = {
   dropzone: $('#dropzone'),
   dropTitle: $('#drop-title'),
   dropOverlay: $('#drop-overlay'),
+  dropOrbIcon: $('#drop-orb-icon'),
+  dropPrompt: $('#drop-prompt'),
+  dropReward: $('#drop-reward'),
+  journeyIcon: $('#journey-icon'),
+  journeyMetric: $('#journey-metric'),
+  journeyPosition: $('#journey-position'),
+  journeyTotal: $('#journey-total'),
+  journeyNext: $('#journey-next'),
+  journeyProgress: $('#journey-progress'),
+  journeyDestination: $('#journey-destination'),
   catalog: $('#catalog'),
   viewEyebrow: $('#view-eyebrow'),
   viewCreature: $('#view-creature'),
@@ -116,13 +128,16 @@ const els = {
   aiTestBtn: $('#ai-test-btn'),
   toasts: $('#toasts'),
   seaBubbles: $('#sea-bubbles'),
-  dive: $('#dive'),
-  diveBubbles: $('#dive-bubbles'),
-  diveIcon: $('#dive-icon'),
-  diveTitle: $('#dive-title'),
-  diveCount: $('#dive-count'),
-  diveHabitatLabel: $('#dive-habitat-label'),
-  diveHabitatBlurb: $('#dive-habitat-blurb'),
+  filing: $('#filing'),
+  filingBubbles: $('#filing-bubbles'),
+  filingIcon: $('#filing-icon'),
+  filingTitle: $('#filing-title'),
+  filingCount: $('#filing-count'),
+  filingHabitat: $('#filing-habitat'),
+  filingAward: $('#filing-award'),
+  filingFrom: $('#filing-from'),
+  filingTo: $('#filing-to'),
+  filingPosition: $('#filing-position'),
 };
 
 const SEA_VIEWS = {
@@ -290,7 +305,10 @@ async function init() {
   });
 
   try {
-    const items = await db.getAllItems();
+    const [items, journeys] = await Promise.all([db.getAllItems(), db.getJourneys()]);
+    for (const [world, steps] of Object.entries(journeys)) {
+      state.journeys[world] = Math.max(state.journeys[world] || 0, steps);
+    }
     state.items = items
       .filter((item) => item && item.id)
       .map((item) => ({
@@ -305,11 +323,15 @@ async function init() {
       .sort((a, b) => b.createdAt - a.createdAt);
   } catch (err) {
     console.error('Could not load catalog', err);
-    toast('Could not open local storage. Private browsing may block it.', { icon: 'box', duration: 7000 });
+    const message = err.name === 'BlockedError'
+      ? err.message
+      : 'Could not open local storage. Private browsing may block it.';
+    toast(message, { icon: 'box', duration: 7000 });
   }
 
   state.loading = false;
   renderSidebar();
+  renderJourney();
   render();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 }
@@ -328,14 +350,34 @@ function applyTheme(theme) {
 
 function applyWorld(world) {
   const selected = els.worldOptions.find((option) => option.dataset.world === world) || els.worldOptions[0];
+  if (state.world !== selected.dataset.world) hideFilingScene();
   state.world = selected.dataset.world;
   els.html.dataset.world = state.world;
   localStorage.setItem('trove-world', state.world);
   els.worldCurrent.textContent = $('strong', selected).textContent;
   els.dropTitle.textContent = state.world === 'sea' ? 'Drop it in the deep' : 'Drop anything';
+  const theme = WORLDS[state.world];
+  els.dropOrbIcon.setAttribute('href', `#i-${theme.icon}`);
+  els.dropPrompt.textContent = theme.prompt;
+  els.dropReward.textContent = `Each item adds ${formatDistance(state.world, theme.step)}.`;
+  renderJourney();
   for (const option of els.worldOptions) {
     option.setAttribute('aria-selected', String(option === selected));
   }
+}
+
+function renderJourney() {
+  const world = state.world;
+  const { icon, metric, step } = WORLDS[world];
+  const amount = (state.journeys[world] || 0) * step;
+  const { point, stage, next, percent } = journeyAt(world, amount);
+  els.journeyIcon.innerHTML = ICON(icon);
+  els.journeyMetric.textContent = metric;
+  els.journeyPosition.textContent = world === 'atlas' ? `${point} · ${stage}` : stage;
+  els.journeyTotal.textContent = formatDistance(world, amount);
+  els.journeyNext.hidden = !next;
+  els.journeyProgress.value = percent;
+  els.journeyDestination.textContent = next ? `Next: ${next}` : '';
 }
 
 function setWorldPickerOpen(open, restoreFocus = false) {
@@ -1075,26 +1117,29 @@ async function buildFileItem(file) {
   };
 }
 
+async function storeNewItem(item, world, blob) {
+  const steps = await db.fileNewItem(stripRuntime(item), { world, blob });
+  if (world) state.journeys[world] = steps;
+  if (blob) state.blobs.set(item.id, blob);
+  state.items.unshift(item);
+  return steps;
+}
+
 async function ingestFiles(files, { notify = true } = {}) {
   const list = [...files].filter(Boolean);
   if (!list.length) return;
+  const world = notify ? state.world : null;
+  let steps = 0;
   const added = [];
 
   for (const file of list) {
-    let item = null;
     try {
-      item = await buildFileItem(file);
-      await db.putItem(stripRuntime(item));
-      await db.putBlob(item.id, file);
-      state.blobs.set(item.id, file);
-      state.items.unshift(item);
+      const item = await buildFileItem(file);
+      steps = await storeNewItem(item, world, file);
       added.push(item);
       refileWithAI(item);
     } catch (err) {
       console.error('Could not add file', file?.name, err);
-      if (item) {
-        await db.deleteItem(item.id).catch(() => {});
-      }
     }
   }
 
@@ -1104,10 +1149,12 @@ async function ingestFiles(files, { notify = true } = {}) {
   }
   renderSidebar();
   render();
-  if (notify) notifyAdded(added);
+  if (world) notifyAdded(added, world, steps);
 }
 
 async function ingestUrls(entries, { notify = true } = {}) {
+  const world = notify ? state.world : null;
+  let steps = 0;
   const added = [];
   for (const entry of entries) {
     const url = normalizeUrl(entry.url);
@@ -1140,8 +1187,7 @@ async function ingestUrls(entries, { notify = true } = {}) {
       updatedAt: now,
     };
     try {
-      await db.putItem(stripRuntime(item));
-      state.items.unshift(item);
+      steps = await storeNewItem(item, world);
       added.push(item);
       refileWithAI(item);
     } catch (err) {
@@ -1152,7 +1198,7 @@ async function ingestUrls(entries, { notify = true } = {}) {
   if (!added.length) return;
   renderSidebar();
   render();
-  if (notify) notifyAdded(added);
+  if (world) notifyAdded(added, world, steps);
 }
 
 function titleFromText(text) {
@@ -1171,6 +1217,7 @@ function titleFromText(text) {
 async function ingestText(text, title = null, { notify = true } = {}) {
   const clean = String(text || '').trim();
   if (!clean) return;
+  const world = notify ? state.world : null;
   const cls = classifyText(clean);
   const now = Date.now();
   const item = {
@@ -1189,20 +1236,21 @@ async function ingestText(text, title = null, { notify = true } = {}) {
     createdAt: now,
     updatedAt: now,
   };
+  let steps;
   try {
-    await db.putItem(stripRuntime(item));
-    state.items.unshift(item);
-    renderSidebar();
-    render();
-    refileWithAI(item);
-    if (notify) notifyAdded([item]);
+    steps = await storeNewItem(item, world);
   } catch (err) {
     console.error('Could not add note', err);
     toast('Couldn’t save that note.', { icon: 'box' });
+    return;
   }
+  renderSidebar();
+  render();
+  refileWithAI(item);
+  if (world) notifyAdded([item], world, steps);
 }
 
-let diveTimer = 0;
+let filingTimer = 0;
 
 function buildBubbleField(host, count, { wide = false } = {}) {
   if (!host) return;
@@ -1216,28 +1264,30 @@ function buildBubbleField(host, count, { wide = false } = {}) {
   }).join('');
 }
 
-/* A short, silly dive: the item falls through the water and lands in its habitat. */
-function playDive(item, count = 1) {
-  if (!els.dive || reduceMotion()) return false;
-  const cat = categoryOf(item.category);
-  els.diveIcon.innerHTML = ICON(cat.icon);
-  els.diveTitle.textContent = item.title || 'Something good';
-  els.diveCount.hidden = count <= 1;
-  els.diveCount.textContent = `+${count - 1} more`;
-  els.diveHabitatLabel.textContent = cat.label;
-  els.diveHabitatBlurb.textContent = cat.blurb;
-  buildBubbleField(els.diveBubbles, 16, { wide: true });
+function hideFilingScene() {
+  clearTimeout(filingTimer);
+  els.filing.classList.remove('is-visible');
+}
 
-  els.dive.classList.remove('is-visible');
-  void els.dive.offsetWidth;
-  els.dive.classList.add('is-visible');
-  els.dive.setAttribute('aria-hidden', 'false');
+function playFilingScene(added, world, amount, gain, summary) {
+  if (world !== state.world || reduceMotion()) return false;
+  const from = journeyAt(world, amount - gain);
+  const to = journeyAt(world, amount);
+  els.filingIcon.innerHTML = ICON(WORLDS[world].icon);
+  els.filingTitle.textContent = added[0].title;
+  els.filingCount.hidden = added.length <= 1;
+  els.filingCount.textContent = `+${added.length - 1} more`;
+  els.filingHabitat.textContent = summary;
+  els.filingAward.textContent = `+${formatDistance(world, gain)}`;
+  els.filingFrom.textContent = from.point;
+  els.filingTo.textContent = to.point;
+  els.filingPosition.textContent = to.stage;
+  if (world === 'sea') buildBubbleField(els.filingBubbles, 16, { wide: true });
 
-  clearTimeout(diveTimer);
-  diveTimer = setTimeout(() => {
-    els.dive.classList.remove('is-visible');
-    els.dive.setAttribute('aria-hidden', 'true');
-  }, 2450);
+  hideFilingScene();
+  void els.filing.offsetWidth;
+  els.filing.classList.add('is-visible');
+  filingTimer = setTimeout(hideFilingScene, 2250);
   return true;
 }
 
@@ -1250,7 +1300,7 @@ function pulseNav(key) {
   setTimeout(() => nav.classList.remove('is-splashing'), 1700);
 }
 
-function notifyAdded(added) {
+function notifyAdded(added, world, steps) {
   const counts = {};
   for (const item of added) counts[item.category] = (counts[item.category] || 0) + 1;
   const summary = Object.entries(counts)
@@ -1258,10 +1308,13 @@ function notifyAdded(added) {
     .slice(0, 3)
     .map(([key, n]) => CATEGORIES[key].label + (n > 1 ? ` ×${n}` : ''))
     .join(', ');
-  const dived = playDive(added[0], added.length);
+  const { step } = WORLDS[world];
+  const gain = added.length * step;
+  if (world === state.world) renderJourney();
+  const animated = playFilingScene(added, world, steps * step, gain, summary);
   setTimeout(() => {
-    toast(`${added.length === 1 ? 'Filed' : `Filed ${added.length} items`} · ${summary}`, { icon: 'check' });
-  }, dived ? 1050 : 0);
+    toast(`${added.length === 1 ? 'Filed' : `Filed ${added.length} items`} · ${summary} · +${formatDistance(world, gain)}`, { icon: 'check' });
+  }, animated ? 1400 : 0);
 }
 
 /* ---------------------------------------------------------------- *

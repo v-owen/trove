@@ -42,7 +42,7 @@ Every item settles into one of fifteen deep‑sea habitats. The names are playfu
 | The Lighthouse | Tools: apps, dashboards, services |
 | The Deep | Everything else, for now |
 
-When something lands, a short dive animation shows the item sinking into its habitat. If a model re‑files it a moment later, the sidebar habitat pulses and the drawer explains why.
+When something lands, a short animation shows its habitat and the progress earned in the active world. If a model re‑files it a moment later, the sidebar habitat pulses and the drawer explains why.
 
 ---
 
@@ -145,6 +145,7 @@ server.js         static server + OpenAI-compatible proxy (/api/config, /api/mod
 - Models are loaded in LM Studio; the 0.8B Qwen variant is the recommended fast default.
 - The `.env` file (gitignored) holds the base URL and model name. In‑app settings persist to `~/.config/trove/ai.json`.
 - Use **Change world** at the bottom of the sidebar to switch between Deep Sea, Time Atlas, Neon Snake, Block World, Arcade, Deep Space and Cozy Farm. Each has a light and dark palette. Trove remembers your selection in this browser.
+- Each newly filed item advances the active world's journey. Time Atlas moves forward by 100 years per item, starting at Year 1. The other worlds track dive depth, trail length, tower height, arcade score, flight distance or planted rows. Progress is saved per world in this browser and survives catalogue edits and deletions. Imports and sample entries use their existing filing flows without advancing a journey.
 
 ---
 

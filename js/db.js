@@ -1,7 +1,7 @@
 /* Tiny promise wrapper around IndexedDB. */
 
 const DB_NAME = 'trove';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise = null;
 
@@ -22,8 +22,9 @@ function txDone(tx) {
 
 export function openDb() {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
+  const pending = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
+    let blocked = false;
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains('items')) {
@@ -34,11 +35,33 @@ export function openDb() {
       if (!db.objectStoreNames.contains('blobs')) {
         db.createObjectStore('blobs');
       }
+      if (!db.objectStoreNames.contains('journeys')) {
+        db.createObjectStore('journeys', { keyPath: 'world' });
+      }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      if (blocked) {
+        db.close();
+        return;
+      }
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onblocked = () => {
+      blocked = true;
+      reject(new DOMException('Close other Trove tabs and reload to finish updating local storage.', 'BlockedError'));
+    };
     req.onerror = () => reject(req.error);
   });
-  return dbPromise;
+  dbPromise = pending;
+  pending.catch(() => {
+    if (dbPromise === pending) dbPromise = null;
+  });
+  return pending;
 }
 
 export async function getAllItems() {
@@ -53,6 +76,36 @@ export async function putItem(item) {
   tx.objectStore('items').put(item);
   await txDone(tx);
   return item;
+}
+
+export async function fileNewItem(item, { blob, world } = {}) {
+  const db = await openDb();
+  const stores = ['items'];
+  if (blob) stores.push('blobs');
+  if (world) stores.push('journeys');
+  const tx = db.transaction(stores, 'readwrite');
+  const done = txDone(tx);
+  tx.objectStore('items').add(item);
+  if (blob) tx.objectStore('blobs').put(blob, item.id);
+
+  let steps = 0;
+  if (world) {
+    const journeys = tx.objectStore('journeys');
+    const previous = journeys.get(world);
+    previous.onsuccess = () => {
+      steps = (previous.result?.steps || 0) + 1;
+      journeys.put({ world, steps });
+    };
+  }
+  await done;
+  return steps;
+}
+
+export async function getJourneys() {
+  const db = await openDb();
+  const tx = db.transaction('journeys', 'readonly');
+  const journeys = await request(tx.objectStore('journeys').getAll());
+  return Object.fromEntries(journeys.map(({ world, steps }) => [world, steps]));
 }
 
 export async function deleteItem(id) {
