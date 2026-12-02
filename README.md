@@ -4,7 +4,19 @@
 
 Trove is a local-first catalog for links, files, screenshots and notes. Drop a link from your browser, paste from the clipboard, drag a file or screenshot onto the page, or write a note — and Trove reads the clues, picks a habitat, and saves everything in your browser's IndexedDB. No account, no server, nothing leaves your machine unless you connect a filing model.
 
-There is no build step. `npm start` runs a local Node server and opens the app at `http://127.0.0.1:5173`. Zero third‑party dependencies.
+Trove has zero third-party runtime dependencies. Start it with `npm start` or run it with Docker Compose.
+
+## Run with Docker
+
+```sh
+docker compose up --build -d
+```
+
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Compose publishes the port on loopback. To run alongside a local Node instance, set `TROVE_PORT=5174` when starting Compose and open port 5174. The browser stores your catalogue and journey progress per origin, so use the same address and port to access an existing catalogue.
+
+Compose passes the `LLM_*` settings listed below from the shell or the optional `.env` file. When using Docker Desktop with a model running on the host, use a URL such as `http://host.docker.internal:1234/v1`. The `trove-config` volume keeps model settings saved in the app when the container is recreated.
+
+Run `docker compose down` to stop Trove and keep the settings volume.
 
 ---
 
