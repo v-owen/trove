@@ -1,0 +1,16 @@
+services:
+  trove:
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: "${TROVE_DB_PASSWORD:?Set TROVE_DB_PASSWORD for the homeserver}"
+
+  db:
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: "${TROVE_DB_PASSWORD:?Set TROVE_DB_PASSWORD for the homeserver}"
+    volumes:
+      - type: bind
+        source: "${TROVE_DB_DATA_DIR:?Set TROVE_DB_DATA_DIR to an existing directory on the external SSD}"
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false

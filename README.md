@@ -22,6 +22,43 @@ Compose passes the `LLM_*` settings listed below from the shell or the optional 
 
 Run `docker compose down` to stop Trove and keep the database and settings volumes.
 
+### Host on owen-homeserver over Tailscale
+
+The Windows host runs Docker Desktop with Linux containers and WSL integration in Ubuntu. Tailscale must be signed in. The external SSD is exFAT, so PostgreSQL uses an ext4 filesystem inside `D:\Trove\trove-storage.ext4`. This image is provisioned at 32 GiB. Verify the drive is healthy before starting Trove:
+
+```powershell
+Get-Volume -DriveLetter D
+fsutil dirty query D:
+```
+
+Add these settings to the server checkout’s `.env` before starting it. Use a unique, persistent database password.
+
+```dotenv
+TROVE_PORT=5173
+TROVE_DB_DATA_DIR=/mnt/wsl/trove-ssd/postgres
+TROVE_DB_PASSWORD=replace-with-a-generated-password
+```
+
+```powershell
+$project = '/mnt/c/Users/owen/trove'
+wsl.exe -d Ubuntu -u root -- sh "$project/deploy/mount-homeserver-storage.sh"
+docker --context desktop-linux build --builder desktop-linux -t trove-trove .
+wsl.exe -d Ubuntu -- docker compose --project-directory $project -f "$project/compose.yaml" -f "$project/compose.homeserver.yaml" up --no-build -d --wait
+Invoke-RestMethod http://127.0.0.1:5173/api/storage
+tailscale serve status
+```
+
+The storage check should report `mode: postgres`. Once `svc:trove` is defined in the Tailscale admin console, advertise the host for the service and approve it if required:
+
+```powershell
+tailscale serve --service=svc:trove --https=443 http://127.0.0.1:5173
+tailscale serve status
+```
+
+Open the HTTPS URL that Serve prints from a device connected to your tailnet. Trove has one shared catalogue, so limit access with your tailnet policy if other people or devices share the network. The `TroveHomeserver` Windows task runs `deploy/start-homeserver.ps1` at Owen’s Windows sign-in. The startup script mounts the SSD image, waits for Docker Desktop, and starts Trove. The SSD needs to be connected as `D:` and Docker Desktop needs to start at sign-in.
+
+PostgreSQL keeps uploaded file bytes, catalogue records, and journey totals inside the SSD image. Downloads are available from the Trove UI. The homeserver starts with its own catalogue. To transfer existing items and files, export them from the original Trove instance and import the backup through the homeserver URL.
+
 ---
 
 ## What it does
