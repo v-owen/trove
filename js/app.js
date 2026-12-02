@@ -327,9 +327,6 @@ function applyWorld(world) {
   // world CSS is already in styles.css; just ensure the html attr is set
 }
 
-  els.worldPopTitle.textContent = 'Choose a world';
-});
-
 function applyLayout(layout) {
   state.layout = layout === 'list' ? 'list' : 'grid';
   localStorage.setItem('trove-layout', state.layout);
@@ -2132,5 +2129,4 @@ function onKeyDown(event) {
 }
 
 init();
-
 
