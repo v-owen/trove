@@ -1,0 +1,16 @@
+services:
+  trove:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:${TROVE_PORT:-5173}:5173"
+    environment:
+      LLM_BASE_URL: "${LLM_BASE_URL:-}"
+      LLM_MODEL: "${LLM_MODEL:-}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+      LLM_TIMEOUT_MS: "${LLM_TIMEOUT_MS:-30000}"
+    volumes:
+      - trove-config:/var/lib/trove
+
+volumes:
+  trove-config:
