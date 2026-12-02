@@ -80,6 +80,16 @@ export function formatMultiplier(steps) {
   return `×${steps.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
 
+export function journeyPoint(world, amount) {
+  return world === 'atlas' ? `Year ${(amount + 1).toLocaleString()}` : formatDistance(world, amount);
+}
+
+export function milestonesReached(world, from, to) {
+  return WORLDS[world].milestones
+    .filter(([amount]) => amount > from && amount <= to)
+    .map(([, name]) => name);
+}
+
 export function journeyAt(world, amount) {
   const { milestones } = WORLDS[world];
   const nextIndex = milestones.findIndex(([threshold]) => threshold > amount);
@@ -87,11 +97,11 @@ export function journeyAt(world, amount) {
   const [start, stage] = milestones[index];
   const next = milestones[nextIndex];
   const progress = next ? (amount - start) / (next[0] - start) : 0;
-  const point = world === 'atlas' ? `Year ${(amount + 1).toLocaleString()}` : formatDistance(world, amount);
   return {
-    point,
+    point: journeyPoint(world, amount),
     stage,
     next: next?.[1],
+    remaining: next ? next[0] - amount : 0,
     percent: 100 * (index + progress) / (milestones.length - 1),
   };
 }

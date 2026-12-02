@@ -239,9 +239,16 @@
         </div>
         <strong class="journey-total" id="journey-total">0 m</strong>
         <div class="journey-next" id="journey-next">
-          <progress id="journey-progress" max="100" value="0" aria-label="Journey milestones" aria-describedby="journey-destination"></progress>
-          <span id="journey-destination">Next: Twilight zone</span>
+          <progress id="journey-progress" max="100" value="0" aria-label="Journey milestones" aria-describedby="journey-destination journey-remaining"></progress>
+          <div class="journey-next-status">
+            <span id="journey-destination">Next: Twilight zone</span>
+            <span id="journey-remaining"></span>
+          </div>
         </div>
+        <details class="journey-milestones">
+          <summary>Milestones</summary>
+          <ol id="journey-milestones"></ol>
+        </details>
         <details class="journey-scoring">
           <summary>How scoring works</summary>
           <p id="journey-base-score"></p>
@@ -287,6 +294,7 @@
         <div class="filing-bubbles" id="filing-bubbles"></div>
         <div class="filing-fish"><svg class="icon"><use href="#i-fish"/></svg></div>
         <div class="filing-path"><i></i></div>
+        <div class="filing-impact" id="filing-impact"></div>
         <div class="filing-item">
           <span id="filing-icon"></span>
           <span id="filing-title"></span>
