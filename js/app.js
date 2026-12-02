@@ -3,7 +3,7 @@ import {
   extOf, isTextLikeFile, mergeTags, normalizeUrl, titleFromFileName, titleFromUrl,
 } from './classify.js';
 import {
-  classifyWithAI, clearAIConfig, getAIStatus, loadAIConfig, saveAIConfig, testAIConfig,
+  classifyWithAI, clearAIConfig, getAIStatus, listModels, loadAIConfig, saveAIConfig, testAIConfig,
 } from './ai.js';
 import * as db from './db.js';
 
@@ -60,6 +60,7 @@ const els = {
   dropOverlay: $('#drop-overlay'),
   catalog: $('#catalog'),
   viewEyebrow: $('#view-eyebrow'),
+  viewCreature: $('#view-creature'),
   viewTitle: $('#view-title'),
   viewBlurb: $('#view-blurb'),
   resultCount: $('#result-count'),
@@ -107,13 +108,23 @@ const els = {
   aiClear: $('#ai-clear'),
   aiTestBtn: $('#ai-test-btn'),
   toasts: $('#toasts'),
+  seaBubbles: $('#sea-bubbles'),
+  dive: $('#dive'),
+  diveBubbles: $('#dive-bubbles'),
+  diveIcon: $('#dive-icon'),
+  diveTitle: $('#dive-title'),
+  diveCount: $('#dive-count'),
+  diveHabitatLabel: $('#dive-habitat-label'),
+  diveHabitatBlurb: $('#dive-habitat-blurb'),
 };
 
 const SMART_VIEWS = {
-  all: { label: 'All items', icon: 'inbox', eyebrow: 'Catalogue', blurb: 'Everything you’ve filed, in one place.' },
-  favorites: { label: 'Favorites', icon: 'star', eyebrow: 'Selected', blurb: 'Entries you marked to keep close.' },
-  recent: { label: 'Recent', icon: 'clock', eyebrow: 'Last seven days', blurb: 'Everything added this week.' },
+  all: { label: 'The Whole Sea', icon: 'wave', eyebrow: 'Every depth', blurb: 'Everything you’ve dropped, drifting in one place.' },
+  favorites: { label: 'Keepers', icon: 'star', eyebrow: 'Set aside', blurb: 'The things you want within reach.' },
+  recent: { label: 'Fresh Catch', icon: 'clock', eyebrow: 'Last seven days', blurb: 'What surfaced this week.' },
 };
+
+const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------------------------------------------------------------- *
  * Helpers
@@ -258,6 +269,7 @@ async function init() {
   buildCategorySelect();
   bindEvents();
   setShortcutLabels();
+  buildBubbleField(els.seaBubbles, 18);
 
   loadAIConfig().then((ai) => {
     state.ai = ai;
@@ -398,13 +410,14 @@ function viewMeta() {
   if (state.view === 'recent') return SMART_VIEWS.recent;
   if (state.view.startsWith('cat:')) {
     const cat = categoryOf(state.view.slice(4));
-    return { label: cat.label, eyebrow: 'Collection', blurb: cat.blurb };
+    return { label: cat.label, icon: cat.icon, eyebrow: 'Habitat', blurb: cat.blurb };
   }
   return SMART_VIEWS.all;
 }
 
 function render() {
   const meta = viewMeta();
+  els.viewCreature.innerHTML = ICON(meta.icon || 'wave');
   els.viewTitle.textContent = meta.label;
   els.viewBlurb.textContent = meta.blurb;
   els.viewEyebrow.textContent = meta.eyebrow;
@@ -421,7 +434,7 @@ function render() {
   els.searchClear.hidden = !els.search.value;
 
   if (state.loading) {
-    els.catalog.innerHTML = `<div class="empty"><p>Opening the catalogue…</p></div>`;
+    els.catalog.innerHTML = `<div class="empty"><p>Opening the dive…</p></div>`;
     return;
   }
 
@@ -536,7 +549,7 @@ function emptyCatalogHTML() {
   return `
     <div class="empty">
       <h2>Nothing filed yet</h2>
-      <p>Drop a link, a file, a screenshot or a note. Trove reads the clues and picks a collection.</p>
+      <p>Drop a link, a file, a screenshot or a note. Trove reads the clues and finds a habitat.</p>
       <div class="empty-actions">
         <button class="btn primary" type="button" data-demo>${ICON('plus')} Load sample entries</button>
         <button class="btn ghost" type="button" data-empty-files>${ICON('folder')} Choose files</button>
@@ -936,6 +949,7 @@ async function refileWithAI(item) {
   if (state.selectedId === current.id) populateDrawer(current);
 
   if (changed) {
+    pulseNav(current.category);
     toast(`Re-filed under ${categoryOf(current.category).label} · ${current.aiModel}`, { icon: 'check' });
   }
 }
@@ -1108,6 +1122,54 @@ async function ingestText(text, title = null, { notify = true } = {}) {
   }
 }
 
+let diveTimer = 0;
+
+function buildBubbleField(host, count, { wide = false } = {}) {
+  if (!host) return;
+  host.innerHTML = Array.from({ length: count }, () => {
+    const size = 3 + Math.random() * (wide ? 13 : 8);
+    const left = Math.random() * 100;
+    const delay = Math.random() * 2.4;
+    const duration = 2.6 + Math.random() * 2.8;
+    const drift = -18 + Math.random() * 36;
+    return `<i style="--x:${left.toFixed(2)}%;--s:${size.toFixed(1)}px;--d:${delay.toFixed(2)}s;--t:${duration.toFixed(2)}s;--r:${drift.toFixed(1)}px"></i>`;
+  }).join('');
+}
+
+/* A short, silly dive: the item falls through the water and lands in its habitat. */
+function playDive(item, count = 1) {
+  if (!els.dive || reduceMotion()) return false;
+  const cat = categoryOf(item.category);
+  els.diveIcon.innerHTML = ICON(cat.icon);
+  els.diveTitle.textContent = item.title || 'Something good';
+  els.diveCount.hidden = count <= 1;
+  els.diveCount.textContent = `+${count - 1} more`;
+  els.diveHabitatLabel.textContent = cat.label;
+  els.diveHabitatBlurb.textContent = cat.blurb;
+  buildBubbleField(els.diveBubbles, 16, { wide: true });
+
+  els.dive.classList.remove('is-visible');
+  void els.dive.offsetWidth;
+  els.dive.classList.add('is-visible');
+  els.dive.setAttribute('aria-hidden', 'false');
+
+  clearTimeout(diveTimer);
+  diveTimer = setTimeout(() => {
+    els.dive.classList.remove('is-visible');
+    els.dive.setAttribute('aria-hidden', 'true');
+  }, 2450);
+  return true;
+}
+
+function pulseNav(key) {
+  const nav = els.categoryNav.querySelector(`[data-view="cat:${CSS.escape(key)}"]`);
+  if (!nav) return;
+  nav.classList.remove('is-splashing');
+  void nav.offsetWidth;
+  nav.classList.add('is-splashing');
+  setTimeout(() => nav.classList.remove('is-splashing'), 1700);
+}
+
 function notifyAdded(added) {
   const counts = {};
   for (const item of added) counts[item.category] = (counts[item.category] || 0) + 1;
@@ -1116,7 +1178,10 @@ function notifyAdded(added) {
     .slice(0, 3)
     .map(([key, n]) => CATEGORIES[key].label + (n > 1 ? ` ×${n}` : ''))
     .join(', ');
-  toast(`${added.length === 1 ? 'Filed' : `Filed ${added.length} items`} · ${summary}`, { icon: 'check' });
+  const dived = playDive(added[0], added.length);
+  setTimeout(() => {
+    toast(`${added.length === 1 ? 'Filed' : `Filed ${added.length} items`} · ${summary}`, { icon: 'check' });
+  }, dived ? 1050 : 0);
 }
 
 /* ---------------------------------------------------------------- *
@@ -1665,10 +1730,18 @@ function bindAIDialog() {
   }
 }
 
+async function refreshModelSuggestions() {
+  const datalist = $('#ai-models');
+  if (!datalist) return;
+  const models = await listModels();
+  datalist.innerHTML = models.map((model) => `<option value="${esc(model)}"></option>`).join('');
+}
+
 async function openAIDialog() {
   state.ai = await loadAIConfig();
   els.aiBase.value = state.ai.baseUrl || '';
   els.aiModel.value = state.ai.model || '';
+  refreshModelSuggestions();
   els.aiKey.value = '';
   els.aiKey.placeholder = state.ai.hasKey ? 'Saved — leave blank to keep it' : 'sk-…';
   els.aiTest.hidden = true;
@@ -1698,6 +1771,7 @@ async function applyAISettings() {
     els.aiKey.value = '';
     els.aiKey.placeholder = state.ai.hasKey ? 'Saved — leave blank to keep it' : 'sk-…';
     updateAIUI();
+    refreshModelSuggestions();
     return state.ai;
   } catch (err) {
     showAIError(err.message || 'Could not save those settings.');
@@ -1752,7 +1826,7 @@ async function disconnectAI() {
 
 async function confirmClearCatalog() {
   if (!state.items.length) {
-    toast('The catalogue is already empty.', { icon: 'box' });
+    toast('The sea is already empty.', { icon: 'box' });
     return;
   }
   const ok = await askConfirm({

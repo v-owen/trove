@@ -248,7 +248,7 @@ function normalizeResult(parsed, model) {
 
 async function callModel(config, messages) {
   const controller = new AbortController();
-  const timeout = Number(process.env.LLM_TIMEOUT_MS || 20_000);
+  const timeout = Number(process.env.LLM_TIMEOUT_MS || 30_000);
   const timer = setTimeout(() => controller.abort(), timeout);
 
   const payload = {
@@ -258,6 +258,11 @@ async function callModel(config, messages) {
     max_tokens: 250,
     response_format: { type: 'json_object' },
   };
+  // Qwen 3.5 models can spend the whole budget thinking; filing is a
+  // short classification task, so ask them to answer directly.
+  if (/qwen/i.test(config.model)) {
+    payload.chat_template_kwargs = { enable_thinking: false };
+  }
 
   const request = async () => fetch(`${config.baseUrl}/chat/completions`, {
     method: 'POST',
@@ -294,6 +299,29 @@ async function callModel(config, messages) {
   }
 }
 
+async function listModels(config) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
+  try {
+    const response = await fetch(`${config.baseUrl}/models`, {
+      headers: config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {},
+      signal: controller.signal,
+    });
+    const body = await response.text().catch(() => '');
+    if (!response.ok) {
+      throw new Error(`Model list failed (${response.status}): ${body.slice(0, 200)}`);
+    }
+    const data = JSON.parse(body);
+    return [...new Set(
+      (Array.isArray(data?.data) ? data.data : [])
+        .map((entry) => String(entry?.id || '').trim())
+        .filter(Boolean),
+    )].sort((a, b) => a.localeCompare(b));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function handleApi(req, res, pathname) {
   if (!sameOrigin(req)) {
     sendJson(res, 403, { error: 'Cross-origin requests are not allowed.' });
@@ -302,6 +330,23 @@ async function handleApi(req, res, pathname) {
 
   if (pathname === '/api/config' && req.method === 'GET') {
     sendJson(res, 200, publicConfig());
+    return;
+  }
+
+  if (pathname === '/api/models' && req.method === 'GET') {
+    const config = effectiveConfig();
+    if (!config.baseUrl) {
+      sendJson(res, 503, { error: 'No filing model is configured.', code: 'not_configured' });
+      return;
+    }
+    try {
+      sendJson(res, 200, { models: await listModels(config) });
+    } catch (err) {
+      const message = err?.name === 'AbortError'
+        ? 'The endpoint took too long to list models.'
+        : (err.message || 'Could not list models.');
+      sendJson(res, 502, { error: message });
+    }
     return;
   }
 

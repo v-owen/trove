@@ -2,7 +2,7 @@
 
 **Drop anything. Trove files it for you.**
 
-Trove is a local-first catalog for links, files, screenshots and notes. Drag something onto the page — or paste it — and Trove reads the clues, picks a collection, and saves it. Everything lives in your browser's IndexedDB, so there is no account or server database. Nothing leaves your machine unless you connect a filing model; then only the item's title, URL, file name and a short text preview are sent for classification.
+Trove is a local-first catalog for links, files, screenshots and notes. Drag something onto the page — or paste it — and Trove reads the clues, picks a habitat, and saves it. Everything lives in your browser's IndexedDB, so there is no account or server database. Nothing leaves your machine unless you connect a filing model; then only the item's title, URL, file name and a short text preview are sent for classification.
 
 ```bash
 npm start
@@ -15,11 +15,35 @@ No dependencies, no build step. Just Node 18+.
 
 - **Drag & drop anything** — links from the address bar, files from Finder/Explorer, images, PDFs, code, zips, plain text, selections from a page.
 - **Paste anywhere** — URLs become links, images become files, everything else becomes a note. (`⌘V` / `Ctrl+V`)
-- **Model-first filing** — connect any OpenAI-compatible chat endpoint and it picks the collection and tags. A small offline classifier takes over when no model is configured or the request fails.
-- **A real catalog** — collections, tags, favorites, search, sorting, grid/list layouts and a detail drawer with previews for images, video, audio, PDFs, text and links.
+- **Model-first filing** — connect any OpenAI-compatible chat endpoint and it picks the habitat and tags. A small offline classifier takes over when no model is configured or the request fails.
+- **A real catalog** — habitats, tags, favorites, search, sorting, grid/list layouts and a detail drawer with previews for images, video, audio, PDFs, text and links.
 - **Editable** — rename, re-file, tag, annotate, favorite, delete (with undo) and download.
 - **Portable** — export the whole catalog (files included as data URLs) to one JSON file, and import it anywhere.
 - **Local-first** — data stays in this browser, on this machine. Only link favicons are fetched from Google's favicon service; the app still works offline with letter tiles.
+
+## Habitats
+
+Every item settles into one of fifteen deep-sea habitats. The names are playful, but each key maps to a plain, familiar bucket:
+
+| Habitat | Holds |
+| --- | --- |
+| The Shipyard | Code, repos, docs and snippets |
+| The Coral Garden | Design work: mockups, palettes, inspiration |
+| The Sunken Gallery | Images: screenshots, photos, artwork |
+| The Abyss Theater | Video: clips, streams, talks, films |
+| Whale Song | Audio: tracks, podcasts, voice notes |
+| The Archive | Paperwork: PDFs, notes, contracts, files |
+| The Pearl Vault | Data: spreadsheets, datasets, dumps |
+| The Reading Reef | Long reads: articles, papers, essays |
+| The Current | News and current affairs |
+| The Pod | People: posts, profiles, conversations |
+| The Treasure Bazaar | Shopping: products, orders, wishlists |
+| Open Water | Travel: trips, stays, routes |
+| The Galley | Food: recipes, menus, orders |
+| The Lighthouse | Tools: apps, dashboards, services |
+| The Deep | Everything else, for now |
+
+When something lands, a short dive animation shows the item sinking into its habitat. If a model re-files it a moment later, the sidebar habitat pulses and the drawer explains why.
 
 ## Filing with a model
 
@@ -45,12 +69,14 @@ Or drop the same keys into a `.env` file in the project root — it's gitignored
 ```bash
 # .env
 LLM_BASE_URL=http://your-server:1234/v1
-LLM_MODEL=gpt-oss-20b
+LLM_MODEL=qwen3.5-0.8b
 ```
 
 Real environment variables take precedence over `.env`, and settings saved in the app take precedence over both.
 
-The in-app dialog writes settings to `~/.config/trove/ai.json` (or `$XDG_CONFIG_HOME/trove/ai.json`, or `$TROVE_CONFIG`) with owner-only permissions. The key is held by the local Node process and is never sent back to the browser. Environment variables are used when no saved file exists. `LLM_TIMEOUT_MS` changes the 20-second request timeout.
+If the model runs on another machine (a home server, say), start its server bound to the network rather than `127.0.0.1`. In LM Studio that's the **Serve on Local Network** switch; the app then reaches it at `http://your-server:1234/v1` with no API key.
+
+The in-app dialog writes settings to `~/.config/trove/ai.json` (or `$XDG_CONFIG_HOME/trove/ai.json`, or `$TROVE_CONFIG`) with owner-only permissions. The key is held by the local Node process and is never sent back to the browser. Environment variables are used when no saved file exists. `LLM_TIMEOUT_MS` changes the 30-second request timeout.
 
 **What gets sent.** For a link: title, URL and domain. For a file: title, file name, MIME type, extension and, for text-like files under 2.5 MB, the first 24,000 characters. For a note: title and text. The server clips text to 6,000 characters before calling the model. File blobs, images and the rest of your catalog never leave the machine.
 
@@ -60,13 +86,13 @@ Each item is saved immediately with the local rules, then re-filed in the backgr
 
 The classifier in `js/classify.js` runs in this order:
 
-1. **Known hosts.** `github.com` → Code, `airbnb.com` → Travel, `arxiv.org` → Reading (tagged research/paper), etc.
-2. **Path overrides.** Google Sheets → Data, Google Maps → Travel, GitHub issues → Code.
+1. **Known hosts.** `github.com` → The Shipyard, `airbnb.com` → Open Water, `arxiv.org` → The Reading Reef (tagged research/paper), etc.
+2. **Path overrides.** Google Sheets → The Pearl Vault, Google Maps → Open Water, GitHub issues → The Shipyard.
 3. **Host/path heuristics.** `news.` and `/blog/` and `/recipe/` are useful clues for unknown sites.
-4. **File extensions and MIME types.** `.psd` → Design, `.csv` → Data, `.pdf` → Documents, fonts → Design, and so on.
+4. **File extensions and MIME types.** `.psd` → The Coral Garden, `.csv` → The Pearl Vault, `.pdf` → The Archive, fonts → The Coral Garden, and so on.
 5. **Content keywords.** Notes and text files are scanned for recipe language, code syntax, travel plans, order confirmations, design notes and more.
 
-Each item records *why* it was filed ("Matched github.com · a code host") and shows that reason in the detail drawer. If the guess is wrong, change the collection in one click; Trove remembers that you re-filed it.
+Each item records *why* it was filed ("Matched github.com · a code host") and shows that reason in the detail drawer. If the guess is wrong, change the habitat in one click; Trove remembers that you re-filed it.
 
 Suggestions for new rules are easy to add: `HOST_RULES`, `PATH_HINTS`, `TEXT_RULES` and `EXT_CATEGORY` at the top of `js/classify.js`.
 
@@ -96,5 +122,5 @@ js/app.js         UI, drag/drop/paste, drawer, import/export
 js/classify.js    the offline filing brain
 js/ai.js          browser client for the local model proxy
 js/db.js          IndexedDB wrapper
-server.js         static server + OpenAI-compatible proxy (/api/config, /api/classify)
+server.js         static server + OpenAI-compatible proxy (/api/config, /api/models, /api/classify)
 ```

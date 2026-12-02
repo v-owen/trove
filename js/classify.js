@@ -1,21 +1,21 @@
 /* Trove's very small, very offline filing brain. */
 
 export const CATEGORIES = {
-  code:      { label: 'Code',      icon: 'code',    blurb: 'Repositories, docs and snippets.' },
-  design:    { label: 'Design',    icon: 'pen',     blurb: 'Mockups, palettes and visual inspiration.' },
-  images:    { label: 'Images',    icon: 'image',   blurb: 'Screenshots, photos and artwork.' },
-  video:     { label: 'Video',     icon: 'video',   blurb: 'Clips, streams, talks and films.' },
-  audio:     { label: 'Audio',     icon: 'audio',   blurb: 'Tracks, podcasts and voice notes.' },
-  documents: { label: 'Documents', icon: 'file',    blurb: 'PDFs, notes, contracts and paperwork.' },
-  data:      { label: 'Data',      icon: 'table',   blurb: 'Spreadsheets, datasets and dumps.' },
-  reading:   { label: 'Reading',   icon: 'book',    blurb: 'Articles, papers and longreads.' },
-  news:      { label: 'News',      icon: 'news',    blurb: 'Headlines and current affairs.' },
-  social:    { label: 'Social',    icon: 'users',   blurb: 'Posts, profiles and conversations.' },
-  shopping:  { label: 'Shopping',  icon: 'bag',     blurb: 'Products, orders and wishlists.' },
-  travel:    { label: 'Travel',    icon: 'plane',   blurb: 'Trips, stays and routes.' },
-  food:      { label: 'Food',      icon: 'food',    blurb: 'Recipes, menus and orders.' },
-  tools:     { label: 'Tools',     icon: 'sliders', blurb: 'Apps, dashboards and services.' },
-  other:     { label: 'Other',     icon: 'box',     blurb: 'Everything else, for now.' },
+  code:      { label: 'The Shipyard',        icon: 'anchor',    blurb: 'Built things: repos, docs and snippets.' },
+  design:    { label: 'The Coral Garden',    icon: 'coral',     blurb: 'Visual craft: mockups, palettes and inspiration.' },
+  images:    { label: 'The Sunken Gallery',  icon: 'shell',   blurb: 'Pictures: screenshots, photos and artwork.' },
+  video:     { label: 'The Abyss Theater',   icon: 'video',   blurb: 'Moving pictures: clips, streams, talks and films.' },
+  audio:     { label: 'Whale Song',          icon: 'whale',   blurb: 'Sound: tracks, podcasts and voice notes.' },
+  documents: { label: 'The Archive',         icon: 'chest',    blurb: 'Paperwork: PDFs, notes, contracts and files.' },
+  data:      { label: 'The Pearl Vault',     icon: 'pearl',   blurb: 'Numbers: spreadsheets, datasets and dumps.' },
+  reading:   { label: 'The Reading Reef',    icon: 'fish',    blurb: 'Long reads: articles, papers and essays.' },
+  news:      { label: 'The Current',         icon: 'wave',    blurb: 'Headlines and current affairs.' },
+  social:    { label: 'The Pod',             icon: 'school',   blurb: 'People: posts, profiles and conversations.' },
+  shopping:  { label: 'The Treasure Bazaar', icon: 'crab',     blurb: 'Things to buy: products, orders and wishlists.' },
+  travel:    { label: 'Open Water',          icon: 'sailboat',   blurb: 'Places: trips, stays and routes.' },
+  food:      { label: 'The Galley',          icon: 'food',    blurb: 'Eating: recipes, menus and orders.' },
+  tools:     { label: 'The Lighthouse',      icon: 'lighthouse', blurb: 'Handy apps, dashboards and services.' },
+  other:     { label: 'The Deep',            icon: 'jelly',     blurb: 'Everything else, for now.' },
 };
 
 export const CATEGORY_ORDER = Object.keys(CATEGORIES);

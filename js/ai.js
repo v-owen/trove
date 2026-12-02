@@ -69,6 +69,16 @@ export async function clearAIConfig() {
   return absorb(await request('/api/config', { method: 'DELETE' }, 8000));
 }
 
+export async function listModels() {
+  try {
+    const data = await request('/api/models', { method: 'GET' }, 12_000);
+    return Array.isArray(data.models) ? data.models : [];
+  } catch (err) {
+    console.warn('Could not list filing models:', err.message);
+    return [];
+  }
+}
+
 export async function classifyWithAI(input) {
   if (!state.configured) return null;
   try {
