@@ -19,6 +19,7 @@ const state = {
   sort: 'newest',
   layout: localStorage.getItem('trove-layout') || 'grid',
   theme: localStorage.getItem('trove-theme') || 'light',
+  world: localStorage.getItem('trove-world') || 'sea',
   selectedId: null,
   blobs: new Map(),
   blobUrls: new Map(),
@@ -48,6 +49,11 @@ const els = {
   layoutGrid: $('#layout-grid'),
   layoutList: $('#layout-list'),
   themeToggle: $('#theme-toggle'),
+  worldBtn: $('#world-btn'),
+  worldPop: $('#world-pop'),
+  worldPopTitle: $('#world-pop-title'),
+  worldOptions: $('#world-pop .world-option'),
+  worldOptionSel: null,
   exportBtn: $('#export-btn'),
   importBtn: $('#import-btn'),
   importInput: $('#import-input'),
@@ -264,6 +270,7 @@ async function saveNow(item) {
 
 async function init() {
   applyTheme(state.theme);
+  applyWorld(state.world);
   applyLayout(state.layout);
   els.sort.value = state.sort;
   buildCategorySelect();
@@ -311,6 +318,21 @@ function applyTheme(theme) {  state.theme = theme === 'light' ? 'light' : 'dark'
   els.themeToggle.innerHTML = ICON(state.theme === 'dark' ? 'sun' : 'moon');
   els.themeToggle.setAttribute('aria-label', `Switch to ${state.theme === 'dark' ? 'light' : 'dark'} theme`);
 }
+
+function applyWorld(world) {
+  state.world = world;
+  localStorage.setItem('trove-world', world);
+  els.html.dataset.world = world;
+  // world CSS is already in styles.css; just ensure the html attr is set
+}
+
+// make the world button toggle the popup
+els.worldBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  els.worldPop.hidden = !els.worldPop.hidden;
+  if (els.worldPop.hidden) return;
+  els.worldPopTitle.textContent = 'Choose a world';
+});
 
 function applyLayout(layout) {
   state.layout = layout === 'list' ? 'list' : 'grid';
@@ -617,6 +639,21 @@ function bindEvents() {
 
   els.themeToggle.addEventListener('click', () => {
     applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+  });
+
+  els.worldBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    els.worldPop.hidden = !els.worldPop.hidden;
+    if (els.worldPop.hidden) return;
+    els.worldPopTitle.textContent = 'Choose a world';
+  });
+
+  els.worldPop.addEventListener('click', (e) => {
+    const opt = e.target.closest('.world-option');
+    if (!opt) return;
+    const world = opt.dataset.world;
+    applyWorld(world);
+    els.worldPop.hidden = true;
   });
 
   els.menuBtn.addEventListener('click', openSidebar);
