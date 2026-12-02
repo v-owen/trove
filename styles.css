@@ -1644,6 +1644,7 @@ kbd {
 .detail-meta .meta-sep { opacity: .5; }
 .detail-meta span { display: inline-flex; align-items: center; gap: 4px; }
 .detail-meta .icon { width: 10px; height: 10px; }
+.detail-journey-award { color: var(--accent-fg); font-weight: 650; }
 
 .why {
   display: flex;
@@ -2440,6 +2441,20 @@ kbd { border-radius: 5px; }
 .journey-next progress::-webkit-progress-value { border-radius: 999px; background: var(--accent-fg); }
 .journey-next progress::-moz-progress-bar { border-radius: 999px; background: var(--accent-fg); }
 
+.journey-scoring {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 11px;
+}
+.journey-scoring summary { width: fit-content; color: var(--accent-fg); cursor: pointer; }
+.journey-scoring summary:focus-visible { outline: 1px solid var(--accent-fg); outline-offset: 3px; }
+.journey-scoring p { margin: 8px 0; }
+.journey-scoring table { width: min(100%, 440px); border-collapse: collapse; }
+.journey-scoring :is(th, td) { padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.journey-scoring th { color: var(--text); font-weight: 650; }
+.journey-scoring td:last-child { color: var(--accent-fg); font-weight: 600; }
+.journey-scoring small { color: var(--muted); margin-inline-start: 4px; white-space: nowrap; }
+
 .filing {
   position: fixed;
   inset: 0;
@@ -2541,6 +2556,7 @@ kbd { border-radius: 5px; }
   font-variant-numeric: tabular-nums;
 }
 .filing-position { color: var(--muted); font-size: 11px; }
+.filing-score-basis { color: var(--muted); font-size: 11px; }
 
 /* Deep Sea descent */
 :root[data-world="sea"] .filing-stage {

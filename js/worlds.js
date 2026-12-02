@@ -36,6 +36,20 @@ export const WORLDS = {
   },
 };
 
+export const FILE_SCORE_THRESHOLDS = [0, 1, 5, 20, 100];
+const MIB = 1024 ** 2;
+
+export function fileMultiplier(bytes) {
+  return Math.max(1, FILE_SCORE_THRESHOLDS.findLastIndex((minimum) => bytes >= minimum * MIB) + 1);
+}
+
+export function formatScoringSize(bytes) {
+  if (bytes < 1024) return `${bytes.toLocaleString()} B`;
+  const [divisor, unit] = bytes < MIB ? [1024, 'KiB'] : [MIB, 'MiB'];
+  const size = Math.floor(bytes / divisor * 100) / 100;
+  return `${size.toLocaleString()} ${unit}`;
+}
+
 export function formatDistance(world, amount) {
   const { unit, singular } = WORLDS[world];
   return `${amount.toLocaleString()} ${amount === 1 && singular ? singular : unit}`;

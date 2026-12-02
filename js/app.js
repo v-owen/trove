@@ -6,7 +6,7 @@ import {
   classifyWithAI, clearAIConfig, getAIStatus, listModels, loadAIConfig, saveAIConfig, testAIConfig,
 } from './ai.js';
 import * as db from './db.js';
-import { WORLDS, formatDistance, journeyAt } from './worlds.js';
+import { FILE_SCORE_THRESHOLDS, WORLDS, fileMultiplier, formatDistance, formatScoringSize, journeyAt } from './worlds.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -77,6 +77,8 @@ const els = {
   journeyNext: $('#journey-next'),
   journeyProgress: $('#journey-progress'),
   journeyDestination: $('#journey-destination'),
+  journeyBaseScore: $('#journey-base-score'),
+  journeyScoreTiers: $('#journey-score-tiers'),
   catalog: $('#catalog'),
   viewEyebrow: $('#view-eyebrow'),
   viewCreature: $('#view-creature'),
@@ -135,6 +137,7 @@ const els = {
   filingCount: $('#filing-count'),
   filingHabitat: $('#filing-habitat'),
   filingAward: $('#filing-award'),
+  filingScoreBasis: $('#filing-score-basis'),
   filingFrom: $('#filing-from'),
   filingTo: $('#filing-to'),
   filingPosition: $('#filing-position'),
@@ -359,11 +362,26 @@ function applyWorld(world) {
   const theme = WORLDS[state.world];
   els.dropOrbIcon.setAttribute('href', `#i-${theme.icon}`);
   els.dropPrompt.textContent = theme.prompt;
-  els.dropReward.textContent = `Each item adds ${formatDistance(state.world, theme.step)}.`;
+  const base = formatDistance(state.world, theme.step);
+  els.dropReward.textContent = `Links and notes earn ${base}. Files earn up to ×${FILE_SCORE_THRESHOLDS.length} by size.`;
   renderJourney();
+  renderScoring(state.world, base);
   for (const option of els.worldOptions) {
     option.setAttribute('aria-selected', String(option === selected));
   }
+}
+
+function renderScoring(world, base) {
+  const { step } = WORLDS[world];
+  els.journeyBaseScore.textContent = `Links and notes earn ${base} each. Batches add up the reward for each file.`;
+  els.journeyScoreTiers.innerHTML = FILE_SCORE_THRESHOLDS.map((minimum, index) => {
+    const maximum = FILE_SCORE_THRESHOLDS[index + 1];
+    const range = index === 0
+      ? `Under ${maximum} MiB`
+      : maximum ? `${minimum} to under ${maximum} MiB` : `${minimum} MiB and up`;
+    const multiplier = index + 1;
+    return `<tr><td>${range}</td><td>${esc(formatDistance(world, step * multiplier))} <small>×${multiplier}</small></td></tr>`;
+  }).join('');
 }
 
 function renderJourney() {
@@ -1118,6 +1136,10 @@ async function buildFileItem(file) {
 }
 
 async function storeNewItem(item, world, blob) {
+  if (world) {
+    const multiplier = fileMultiplier(blob?.size ?? 0);
+    item.journeyAward = { world, multiplier, amount: WORLDS[world].step * multiplier };
+  }
   const steps = await db.fileNewItem(stripRuntime(item), { world, blob });
   if (world) state.journeys[world] = steps;
   if (blob) state.blobs.set(item.id, blob);
@@ -1269,7 +1291,7 @@ function hideFilingScene() {
   els.filing.classList.remove('is-visible');
 }
 
-function playFilingScene(added, world, amount, gain, summary) {
+function playFilingScene(added, world, amount, gain, summary, scoreBasis) {
   if (world !== state.world || reduceMotion()) return false;
   const from = journeyAt(world, amount - gain);
   const to = journeyAt(world, amount);
@@ -1279,6 +1301,8 @@ function playFilingScene(added, world, amount, gain, summary) {
   els.filingCount.textContent = `+${added.length - 1} more`;
   els.filingHabitat.textContent = summary;
   els.filingAward.textContent = `+${formatDistance(world, gain)}`;
+  els.filingScoreBasis.textContent = scoreBasis;
+  els.filingScoreBasis.hidden = !scoreBasis;
   els.filingFrom.textContent = from.point;
   els.filingTo.textContent = to.point;
   els.filingPosition.textContent = to.stage;
@@ -1309,11 +1333,22 @@ function notifyAdded(added, world, steps) {
     .map(([key, n]) => CATEGORIES[key].label + (n > 1 ? ` ×${n}` : ''))
     .join(', ');
   const { step } = WORLDS[world];
-  const gain = added.length * step;
+  const gain = added.reduce((total, item) => total + item.journeyAward.amount, 0);
+  const first = added[0];
+  const singleFile = added.length === 1 && first.kind === 'file';
+  const fileSize = singleFile ? formatScoringSize(first.size) : '';
+  let scoreBasis = '';
+  if (first.kind === 'file') {
+    const base = formatDistance(world, step);
+    scoreBasis = singleFile
+      ? `${fileSize} · ${base} × ${first.journeyAward.multiplier}`
+      : `${added.length} files · ${base} × ${gain / step} combined`;
+  }
   if (world === state.world) renderJourney();
-  const animated = playFilingScene(added, world, steps * step, gain, summary);
+  const animated = playFilingScene(added, world, steps * step, gain, summary, scoreBasis);
   setTimeout(() => {
-    toast(`${added.length === 1 ? 'Filed' : `Filed ${added.length} items`} · ${summary} · +${formatDistance(world, gain)}`, { icon: 'check' });
+    const sizeHint = singleFile ? ` (${fileSize} ×${first.journeyAward.multiplier})` : '';
+    toast(`${added.length === 1 ? 'Filed' : `Filed ${added.length} items`} · ${summary} · +${formatDistance(world, gain)}${sizeHint}`, { icon: 'check' });
   }, animated ? 1400 : 0);
 }
 
@@ -1384,8 +1419,14 @@ function detailMetaHTML(item) {
     `<span>${ICON('clock')}${esc(timeAgo(item.createdAt))}</span>`,
   ];
   if (item.kind === 'link' && item.domain) bits.push(`<span>${ICON('external')}${esc(item.domain)}</span>`);
-  if (item.kind === 'file') bits.push(`<span>${esc(fmtBytes(item.size || 0))}</span>`);
+  if (item.kind === 'file') bits.push(`<span>${esc(formatScoringSize(Number(item.size) || 0))}</span>`);
   if (item.kind === 'text') bits.push(`<span>${wordCount(item.text || '')} words</span>`);
+  const award = item.journeyAward;
+  if (award && Object.hasOwn(WORLDS, award.world) && Number.isSafeInteger(award.amount) && award.amount > 0) {
+    const multiplier = item.kind === 'file' && Number.isInteger(award.multiplier) ? `×${award.multiplier} → ` : '';
+    const reward = formatDistance(award.world, award.amount);
+    bits.push(`<span class="detail-journey-award" title="${WORLDS[award.world].metric}">${multiplier}+${esc(reward)}</span>`);
+  }
   return bits.join('<span class="meta-sep">·</span>');
 }
 
@@ -1403,7 +1444,7 @@ function factsHTML(item) {
   if (item.kind === 'file') {
     rows.push(['File', item.fileName || '—']);
     rows.push(['Type', item.mime || (item.ext ? `.${item.ext}` : 'Unknown')]);
-    rows.push(['Size', fmtBytes(item.size || 0)]);
+    rows.push(['Size', formatScoringSize(Number(item.size) || 0)]);
   }
   if (item.kind === 'text') {
     rows.push(['Words', String(wordCount(item.text || ''))]);

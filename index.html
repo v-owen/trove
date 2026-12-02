@@ -237,6 +237,14 @@
           <progress id="journey-progress" max="100" value="0" aria-labelledby="journey-destination"></progress>
           <span id="journey-destination">Next: Twilight zone</span>
         </div>
+        <details class="journey-scoring">
+          <summary>How scoring works</summary>
+          <p id="journey-base-score"></p>
+          <table aria-label="File size rewards">
+            <thead><tr><th scope="col">File size</th><th scope="col">Reward per file</th></tr></thead>
+            <tbody id="journey-score-tiers"></tbody>
+          </table>
+        </details>
       </section>
 
       <section class="catalog-head" aria-live="polite">
@@ -263,7 +271,7 @@
         <svg class="icon"><use id="drop-orb-icon" href="#i-anchor"/></svg>
       </div>
       <h2 id="drop-prompt">Release to dive</h2>
-      <p id="drop-reward">Descend 25 m per item filed.</p>
+      <p id="drop-reward">File rewards scale with size.</p>
     </div>
   </div>
 
@@ -283,6 +291,7 @@
       <div class="filing-result">
         <span class="filing-habitat" id="filing-habitat"></span>
         <strong class="filing-award" id="filing-award"></strong>
+        <span class="filing-score-basis" id="filing-score-basis" hidden></span>
         <div class="filing-route">
           <span id="filing-from"></span><span aria-hidden="true">→</span><span id="filing-to"></span>
         </div>

@@ -93,7 +93,7 @@ export async function fileNewItem(item, { blob, world } = {}) {
     const journeys = tx.objectStore('journeys');
     const previous = journeys.get(world);
     previous.onsuccess = () => {
-      steps = (previous.result?.steps || 0) + 1;
+      steps = (previous.result?.steps || 0) + (item.journeyAward?.multiplier ?? 1);
       journeys.put({ world, steps });
     };
   }
