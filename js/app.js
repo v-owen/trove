@@ -907,6 +907,10 @@ function aiInputFor(item) {
   } else {
     input.text = item.text || item.preview || '';
   }
+  // The local rules already made a guess from the host, extension or words.
+  // Passing it along anchors a small model and keeps known sites consistent.
+  if (item.category) input.hint = item.category;
+  if (item.reason) input.hintReason = item.reason;
   return input;
 }
 

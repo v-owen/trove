@@ -82,6 +82,8 @@ The in-app dialog writes settings to `~/.config/trove/ai.json` (or `$XDG_CONFIG_
 
 Each item is saved immediately with the local rules, then re-filed in the background when the model answers. The drawer shows whether the model or the local rules filed it, plus the reason and confidence. If the model is unreachable, the local filing stands and the sidebar says so.
 
+Because the local rules already make a good guess for known hosts and file types, that guess travels with the request as a hint. A small model can lean on it instead of starting from scratch, and still override it when the content clearly says otherwise.
+
 ## Local filing, briefly
 
 The classifier in `js/classify.js` runs in this order:
