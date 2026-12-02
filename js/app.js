@@ -327,11 +327,6 @@ function applyWorld(world) {
   // world CSS is already in styles.css; just ensure the html attr is set
 }
 
-// make the world button toggle the popup
-els.worldBtn.addEventListener('click', (e) => {
-  e.stopPropagation();
-  els.worldPop.hidden = !els.worldPop.hidden;
-  if (els.worldPop.hidden) return;
   els.worldPopTitle.textContent = 'Choose a world';
 });
 
