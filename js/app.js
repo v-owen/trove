@@ -9,7 +9,7 @@ import * as db from './storage.js';
 import { playFilingSound, prepareFilingSound, setFilingSoundsEnabled } from './sound.js';
 import {
   FILE_SCORE_CURVE, MAX_FILE_MULTIPLIER, WORLDS, fileMultiplier, formatDistance, formatMultiplier,
-  formatScoringSize, journeyAmount, journeyAt, stepUnits, stepsFromUnits,
+  formatScoringSize, journeyAmount, journeyAt, journeyPoint, milestonesReached, stepUnits, stepsFromUnits,
 } from './worlds.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -85,6 +85,8 @@ const els = {
   journeyTotal: $('#journey-total'),
   journeyProgress: $('#journey-progress'),
   journeyDestination: $('#journey-destination'),
+  journeyRemaining: $('#journey-remaining'),
+  journeyMilestones: $('#journey-milestones'),
   journeyBaseScore: $('#journey-base-score'),
   journeyScoreExamples: $('#journey-score-examples'),
   catalog: $('#catalog'),
@@ -140,6 +142,7 @@ const els = {
   seaBubbles: $('#sea-bubbles'),
   filing: $('#filing'),
   filingBubbles: $('#filing-bubbles'),
+  filingImpact: $('#filing-impact'),
   filingIcon: $('#filing-icon'),
   filingTitle: $('#filing-title'),
   filingCount: $('#filing-count'),
@@ -331,6 +334,7 @@ async function init() {
   bindEvents();
   setShortcutLabels();
   buildBubbleField(els.seaBubbles, 18);
+  els.filingImpact.innerHTML = Array.from({ length: 8 }, (_, index) => `<i style="--angle: ${index * 45}deg"></i>`).join('');
 
   loadAIConfig().then((ai) => {
     state.ai = ai;
@@ -426,15 +430,24 @@ function renderScoring(world, base) {
 
 function renderJourney() {
   const world = state.world;
-  const { icon, metric } = WORLDS[world];
+  const { icon, metric, milestones } = WORLDS[world];
   const amount = journeyAmount(world, state.journeys[world]);
-  const { point, stage, next, percent } = journeyAt(world, amount);
+  const { point, stage, next, remaining, percent } = journeyAt(world, amount);
   els.journeyIcon.innerHTML = ICON(icon);
   els.journeyMetric.textContent = metric;
   els.journeyPosition.textContent = world === 'atlas' ? `${point} · ${stage}` : stage;
   els.journeyTotal.textContent = formatDistance(world, amount);
   els.journeyProgress.value = percent;
   els.journeyDestination.textContent = next ? `Next: ${next}` : 'All milestones reached';
+  els.journeyRemaining.hidden = !next;
+  els.journeyRemaining.textContent = next ? `${formatDistance(world, remaining)} to go` : '';
+  els.journeyMilestones.innerHTML = milestones.slice(1).map(([target, name]) => {
+    const reached = amount >= target;
+    const status = reached ? 'reached' : name === next ? 'next' : 'pending';
+    const label = reached ? 'Reached' : name === next ? 'Next' : '';
+    const marker = reached ? ICON('check') : '<span aria-hidden="true"></span>';
+    return `<li data-status="${status}"><span class="milestone-marker">${marker}</span><span>${esc(name)}${label ? ` <small>${label}</small>` : ''}</span><span class="milestone-target">${esc(journeyPoint(world, target))}</span></li>`;
+  }).join('');
 }
 
 function setWorldPickerOpen(open, restoreFocus = false) {
@@ -1191,7 +1204,7 @@ async function storeNewItem(item, world, blob) {
     item.journeyAward = { world, multiplier, amount: journeyAmount(world, multiplier) };
   }
   const steps = await db.fileNewItem(stripRuntime(item), { world, blob });
-  if (world) state.journeys[world] = steps;
+  if (world) state.journeys[world] = Math.max(state.journeys[world] || 0, steps);
   if (blob) state.blobs.set(item.id, blob);
   state.items.unshift(item);
   return steps;
@@ -1201,14 +1214,13 @@ async function ingestFiles(files, { notify = true } = {}) {
   const list = [...files].filter(Boolean);
   if (!list.length) return;
   const world = notify ? state.world : null;
-  let steps = 0;
   const added = [];
 
   for (const file of list) {
     try {
       const item = await buildFileItem(file);
-      steps = await storeNewItem(item, world, file);
-      added.push(item);
+      const steps = await storeNewItem(item, world, file);
+      added.push({ item, steps });
       refileWithAI(item);
     } catch (err) {
       console.error('Could not add file', file?.name, err);
@@ -1221,12 +1233,11 @@ async function ingestFiles(files, { notify = true } = {}) {
   }
   renderSidebar();
   render();
-  if (world) notifyAdded(added, world, steps);
+  if (world) notifyAdded(added, world);
 }
 
 async function ingestUrls(entries, { notify = true } = {}) {
   const world = notify ? state.world : null;
-  let steps = 0;
   const added = [];
   for (const entry of entries) {
     const url = normalizeUrl(entry.url);
@@ -1259,8 +1270,8 @@ async function ingestUrls(entries, { notify = true } = {}) {
       updatedAt: now,
     };
     try {
-      steps = await storeNewItem(item, world);
-      added.push(item);
+      const steps = await storeNewItem(item, world);
+      added.push({ item, steps });
       refileWithAI(item);
     } catch (err) {
       console.error('Could not add link', href, err);
@@ -1270,7 +1281,7 @@ async function ingestUrls(entries, { notify = true } = {}) {
   if (!added.length) return;
   renderSidebar();
   render();
-  if (world) notifyAdded(added, world, steps);
+  if (world) notifyAdded(added, world);
 }
 
 function titleFromText(text) {
@@ -1319,7 +1330,7 @@ async function ingestText(text, title = null, { notify = true } = {}) {
   renderSidebar();
   render();
   refileWithAI(item);
-  if (world) notifyAdded([item], world, steps);
+  if (world) notifyAdded([{ item, steps }], world);
 }
 
 let filingTimer = 0;
@@ -1341,7 +1352,7 @@ function hideFilingScene() {
   els.filing.classList.remove('is-visible');
 }
 
-function playFilingScene({ added, world, steps, rewardSteps, gain, summary, scoreBasis }) {
+function playFilingScene({ added, world, steps, rewardSteps, gain, summary, scoreBasis, milestone }) {
   if (world !== state.world || reduceMotion()) return false;
   const startSteps = stepsFromUnits(stepUnits(steps) - stepUnits(rewardSteps));
   const from = journeyAt(world, journeyAmount(world, startSteps));
@@ -1360,13 +1371,14 @@ function playFilingScene({ added, world, steps, rewardSteps, gain, summary, scor
   els.filingScoreBasis.hidden = !scoreBasis;
   els.filingFrom.textContent = from.point;
   els.filingTo.textContent = to.point;
-  els.filingPosition.textContent = to.stage;
+  els.filingPosition.textContent = milestone || to.stage;
   if (world === 'sea') buildBubbleField(els.filingBubbles, 16, { wide: true });
 
   hideFilingScene();
+  els.filing.classList.toggle('is-milestone', Boolean(milestone));
   void els.filing.offsetWidth;
   els.filing.classList.add('is-visible');
-  filingTimer = setTimeout(hideFilingScene, 2250);
+  filingTimer = setTimeout(hideFilingScene, milestone ? 2800 : 2250);
   return true;
 }
 
@@ -1379,7 +1391,9 @@ function pulseNav(key) {
   setTimeout(() => nav.classList.remove('is-splashing'), 1700);
 }
 
-function notifyAdded(added, world, steps) {
+function notifyAdded(receipts, world) {
+  const added = receipts.map(({ item }) => item);
+  const { steps } = receipts.at(-1);
   const counts = {};
   for (const item of added) counts[item.category] = (counts[item.category] || 0) + 1;
   const summary = Object.entries(counts)
@@ -1390,6 +1404,13 @@ function notifyAdded(added, world, steps) {
   const { step } = WORLDS[world];
   const rewardSteps = stepsFromUnits(added.reduce((total, item) => total + stepUnits(item.journeyAward.multiplier), 0));
   const gain = journeyAmount(world, rewardSteps);
+  const unlocked = receipts.flatMap(({ item, steps: total }) => {
+    const before = stepsFromUnits(stepUnits(total) - stepUnits(item.journeyAward.multiplier));
+    return milestonesReached(world, journeyAmount(world, before), journeyAmount(world, total));
+  });
+  const milestone = unlocked.length === 1
+    ? `Milestone reached · ${unlocked[0]}`
+    : unlocked.length > 1 ? `${unlocked.length} milestones reached · ${unlocked.at(-1)}` : '';
   const first = added[0];
   const singleFile = added.length === 1 && first.kind === 'file';
   const fileSize = singleFile ? formatScoringSize(first.size) : '';
@@ -1402,11 +1423,12 @@ function notifyAdded(added, world, steps) {
   }
   if (world === state.world) renderJourney();
   void playFilingSound(world).catch(() => {});
-  const animated = playFilingScene({ added, world, steps, rewardSteps, gain, summary, scoreBasis });
+  const animated = playFilingScene({ added, world, steps, rewardSteps, gain, summary, scoreBasis, milestone });
   setTimeout(() => {
     const sizeHint = singleFile ? ` (${fileSize} ${formatMultiplier(rewardSteps)})` : '';
-    toast(`${added.length === 1 ? 'Filed' : `Filed ${added.length} items`} · ${summary} · +${formatDistance(world, gain)}${sizeHint}`, { icon: 'check' });
-  }, animated ? 1400 : 0);
+    const message = `${added.length === 1 ? 'Filed' : `Filed ${added.length} items`} · ${summary} · +${formatDistance(world, gain)}${sizeHint}`;
+    toast(milestone ? `${message} · ${milestone}` : message, { icon: milestone ? 'sparkles' : 'check' });
+  }, animated ? (milestone ? 1750 : 1400) : 0);
 }
 
 /* ---------------------------------------------------------------- *
