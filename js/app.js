@@ -312,7 +312,8 @@ async function init() {
  * Theme & layout
  * ---------------------------------------------------------------- */
 
-function applyTheme(theme) {  state.theme = theme === 'light' ? 'light' : 'dark';
+function applyTheme(theme) {
+    document.documentElement.style.colorScheme = theme;  state.theme = theme === 'light' ? 'light' : 'dark';
   els.html.dataset.theme = state.theme;
   localStorage.setItem('trove-theme', state.theme);
   els.themeToggle.innerHTML = ICON(state.theme === 'dark' ? 'sun' : 'moon');

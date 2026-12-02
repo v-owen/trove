@@ -2509,3 +2509,61 @@ kbd { border-radius: 5px; }
   .sea-rays, .sea-fish, .sea-bubbles i, .dz-icon, .drop-orb { animation: none !important; }
   .dive { display: none !important; }
 }
+
+/* World popup */
+.world-pop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  min-width: 200px;
+  margin-top: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  z-index: 100;
+  padding: 8px 0;
+  width: max-content;
+  min-width: 160px;
+  box-shadow: var(--shadow-sm);
+  font-size: 12px;
+}
+
+.world-pop .world-pop-title {
+  padding: 4px 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--muted);
+  user-select: none;
+}
+
+.world-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  margin: 2px 0;
+}
+
+.world-option:hover {
+  background: var(--surface-2);
+}
+
+.world-swatch {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.world-pop[hidden] {
+  display: none !important;
+}
