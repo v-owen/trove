@@ -69,6 +69,7 @@ const els = {
   clearBtn: $('#clear-btn'),
   fileInput: $('#file-input'),
   pickFiles: $('#pick-files'),
+  pasteClipboard: $('#paste-clipboard'),
   addLink: $('#add-link'),
   addNote: $('#add-note'),
   dropzone: $('#dropzone'),
@@ -857,6 +858,7 @@ function bindEvents() {
   window.addEventListener('blur', hideDropOverlay);
 
   document.addEventListener('paste', onPaste);
+  els.pasteClipboard.addEventListener('click', readClipboard);
 
   /* Detail drawer */
   els.dClose.addEventListener('click', closeDrawer);
@@ -1058,27 +1060,88 @@ function sameUrl(a, b) {
 }
 
 function onPaste(event) {
-  if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
-  if (document.querySelector('dialog[open]')) return;
+  const target = event.target;
+  const inPasteDialog = els.addDialog.open && state.addMode === 'paste';
+  if ((target.closest?.('input, textarea, select') || target.isContentEditable) && !inPasteDialog) return;
+  if (document.querySelector('dialog[open]') && !inPasteDialog) return;
 
-  const files = [...(event.clipboardData?.files || [])];
+  const transfer = event.clipboardData;
+  if (!transfer) return;
+  const files = [...transfer.files];
+  if (!files.length) {
+    files.push(...[...transfer.items]
+      .filter((item) => item.kind === 'file')
+      .map((item) => item.getAsFile())
+      .filter(Boolean));
+  }
   if (files.length) {
     event.preventDefault();
+    if (inPasteDialog) els.addDialog.close();
     ingestFiles(files);
     return;
   }
 
-  const text = event.clipboardData?.getData('text/plain') || '';
-  if (!text.trim()) return;
-  event.preventDefault();
+  const text = transfer.getData('text/plain');
+  if (!text.trim() || isOnlyUrls(text)) {
+    const links = extractLinksFromTransfer(transfer);
+    if (links.length && !inPasteDialog) {
+      event.preventDefault();
+      ingestUrls(links);
+      return;
+    }
+    if (links.length && !text.trim()) {
+      event.preventDefault();
+      $('#add-note-text').value = links.map(({ url }) => url).join('\n');
+      return;
+    }
+  }
 
-  if (isOnlyUrls(text)) ingestUrls(urlsInText(text).map((url) => ({ url })));
-  else ingestText(text, null, { source: 'paste' });
+  if (!text.trim() || inPasteDialog) return;
+  event.preventDefault();
+  ingestPastedText(text);
+}
+
+function ingestPastedText(text) {
+  const urls = isOnlyUrls(text) ? urlsInText(text) : [];
+  return urls.length ? ingestUrls(urls.map((url) => ({ url }))) : ingestText(text);
+}
+
+async function readClipboard() {
+  const button = els.pasteClipboard;
+  button.disabled = true;
+  try {
+    const clipboard = navigator.clipboard;
+    if (clipboard?.read) {
+      const files = [];
+      const texts = [];
+      for (const item of await clipboard.read()) {
+        const imageType = item.types.find((type) => type.startsWith('image/'));
+        if (imageType) {
+          const blob = await item.getType(imageType);
+          const extension = imageType.split('/')[1].split('+')[0];
+          files.push(new File([blob], `clipboard.${extension}`, { type: imageType }));
+        } else if (item.types.includes('text/plain')) {
+          texts.push(await (await item.getType('text/plain')).text());
+        }
+      }
+      if (files.length) return await ingestFiles(files);
+      const text = texts.join('\n');
+      if (text.trim()) return await ingestPastedText(text);
+    } else if (clipboard?.readText) {
+      const text = await clipboard.readText();
+      if (text.trim()) return await ingestPastedText(text);
+    }
+  } catch (error) {
+    console.debug('Could not read clipboard directly', error);
+  } finally {
+    button.disabled = false;
+  }
+  if (!document.querySelector('dialog[open]')) openAddDialog('paste');
 }
 
 function urlsInText(text) {
-  const matches = text.match(/https?:\/\/[^\s<>"')\]]+/gi) || [];
-  return [...new Set(matches.map((url) => url.replace(/[.,;:!?]+$/, '')))];
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return [...new Set(lines.map((line) => normalizeUrl(line)?.href).filter(Boolean))];
 }
 
 function isOnlyUrls(text) {
@@ -1239,6 +1302,7 @@ async function ingestFiles(files, { notify = true } = {}) {
 async function ingestUrls(entries, { notify = true } = {}) {
   const world = notify ? state.world : null;
   const added = [];
+  let failed = false;
   for (const entry of entries) {
     const url = normalizeUrl(entry.url);
     if (!url) continue;
@@ -1275,9 +1339,11 @@ async function ingestUrls(entries, { notify = true } = {}) {
       refileWithAI(item);
     } catch (err) {
       console.error('Could not add link', href, err);
+      failed = true;
     }
   }
 
+  if (failed && notify) toast('Couldn’t save some links. Try pasting again.', { icon: 'box' });
   if (!added.length) return;
   renderSidebar();
   render();
@@ -1865,8 +1931,9 @@ function clip(text, length) {
 
 function openAddDialog(mode) {
   state.addMode = mode;
-  els.addTitle.textContent = mode === 'link' ? 'Add a link' : 'New note';
-  els.addSubmit.textContent = mode === 'link' ? 'File link' : 'File note';
+  const pasting = mode === 'paste';
+  els.addTitle.textContent = mode === 'link' ? 'Add a link' : pasting ? 'Paste from clipboard' : 'New note';
+  els.addSubmit.textContent = mode === 'link' ? 'File link' : pasting ? 'File paste' : 'File note';
   els.addError.hidden = true;
   els.addFields.innerHTML = mode === 'link'
     ? `<div class="field">
@@ -1874,8 +1941,8 @@ function openAddDialog(mode) {
         <input id="add-link-input" type="text" placeholder="https://example.com/interesting-thing" autocomplete="off" spellcheck="false" />
       </div>`
     : `<div class="field">
-        <label for="add-note-text">Note</label>
-        <textarea id="add-note-text" placeholder="Paste anything — a thought, a recipe, an address, some code…"></textarea>
+        <label for="add-note-text">${pasting ? 'Paste a link, note, or screenshot here' : 'Note'}</label>
+        <textarea id="add-note-text" placeholder="${pasting ? 'Use your device’s Paste command' : 'Paste anything — a thought, a recipe, an address, some code…'}"></textarea>
       </div>`;
   els.addDialog.showModal();
   setTimeout(() => {
@@ -1905,7 +1972,8 @@ function bindAddDialog() {
       return;
     }
     els.addDialog.close();
-    await ingestText(text);
+    if (mode === 'paste') await ingestPastedText(text);
+    else await ingestText(text);
   });
 
   els.addFields.addEventListener('keydown', (event) => {
