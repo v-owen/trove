@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
-import { readFile, stat, writeFile, mkdir, chmod, unlink } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, chmod, unlink } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { CATEGORIES, CATEGORY_ORDER } from './js/classify.js';
+import { createStorageApi } from './server/storage-api.js';
 
 const root = resolve(process.cwd());
 const port = Number(process.env.PORT || 5173);
@@ -27,6 +28,11 @@ try {
 } catch (err) {
   if (err?.code !== 'ENOENT') console.warn('Could not read .env:', err.message);
 }
+
+const catalogueStore = process.env.TROVE_DB_HOST
+  ? await (await import('./server/postgres.js')).openPostgres(process.env.TROVE_DB_HOST)
+  : null;
+const handleStorage = createStorageApi(catalogueStore, sendJson);
 
 const configPath = process.env.TROVE_CONFIG
   ? resolve(process.env.TROVE_CONFIG)
@@ -340,6 +346,10 @@ async function handleApi(req, res, pathname) {
     sendJson(res, 403, { error: 'Cross-origin requests are not allowed.' });
     return;
   }
+  if (pathname === '/api/storage' || pathname.startsWith('/api/storage/')) {
+    await handleStorage(req, res, pathname.slice('/api/storage'.length));
+    return;
+  }
 
   if (pathname === '/api/config' && req.method === 'GET') {
     sendJson(res, 200, publicConfig());
@@ -437,21 +447,12 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (pathname.split('/').some((part) => part.startsWith('.'))) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not found');
+    if (!['/', '/index.html', '/styles.css'].includes(pathname) && !/^\/js\/[a-z0-9-]+\.js$/i.test(pathname)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
       return;
     }
 
-    let filePath = join(root, pathname);
-    if (!filePath.startsWith(root)) {
-      res.writeHead(403).end('Forbidden');
-      return;
-    }
-
-    const info = await stat(filePath).catch(() => null);
-    if (info?.isDirectory()) filePath = join(filePath, 'index.html');
-
+    const filePath = join(root, pathname === '/' ? 'index.html' : pathname);
     const body = await readFile(filePath);
     res.writeHead(200, {
       'Content-Type': MIME[extname(filePath).toLowerCase()] || 'application/octet-stream',
@@ -469,4 +470,5 @@ server.listen(port, host, () => {
   const label = config.configured ? `${config.model} at ${config.baseUrl}` : 'local rules only';
   console.log(`\n  Trove is running at http://${host}:${port}`);
   console.log(`  Filing: ${label}\n`);
+  console.log(`  Catalogue storage: ${catalogueStore ? 'PostgreSQL' : 'browser'}`);
 });

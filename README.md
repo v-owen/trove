@@ -2,9 +2,9 @@
 
 **Drop anything. Trove files it for you.**
 
-Trove is a local-first catalog for links, files, screenshots and notes. Drop a link from your browser, paste from the clipboard, drag a file or screenshot onto the page, or write a note — and Trove reads the clues, picks a habitat, and saves everything in your browser's IndexedDB. No account, no server, nothing leaves your machine unless you connect a filing model.
+Trove is a local-first catalog for links, files, screenshots and notes. Drop a link, paste from the clipboard, drag in a file, or write a note, and Trove files it under a habitat. Standalone Trove stores the catalogue in the browser's IndexedDB. Docker Compose stores it in PostgreSQL.
 
-Trove has zero third-party runtime dependencies. Start it with `npm start` or run it with Docker Compose.
+Start Trove with `npm start` for browser storage, or run it with Docker Compose for a server-side catalogue.
 
 ## Run with Docker
 
@@ -12,11 +12,15 @@ Trove has zero third-party runtime dependencies. Start it with `npm start` or ru
 docker compose up --build -d
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Compose publishes the port on loopback. To run alongside a local Node instance, set `TROVE_PORT=5174` when starting Compose and open port 5174. The browser stores your catalogue and journey progress per origin, so use the same address and port to access an existing catalogue.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Compose publishes Trove on loopback and starts PostgreSQL on a private Docker network. To run alongside a local Node instance, start with `TROVE_PORT=5174 docker compose up --build -d` and open port 5174.
+
+The `trove-db` volume holds catalogue items, file contents, and world journey totals. All browsers connected to that Trove server share the catalogue. Browser preferences such as the selected world stay in each browser. Set `TROVE_DB_PASSWORD` in `.env` before the first start to choose the database password.
+
+To copy an existing browser catalogue, use **Export catalog** in the standalone instance and **Import catalog** in the Docker instance. The backup contains items and files. Journey totals belong to their original storage instance.
 
 Compose passes the `LLM_*` settings listed below from the shell or the optional `.env` file. When using Docker Desktop with a model running on the host, use a URL such as `http://host.docker.internal:1234/v1`. The `trove-config` volume keeps model settings saved in the app when the container is recreated.
 
-Run `docker compose down` to stop Trove and keep the settings volume.
+Run `docker compose down` to stop Trove and keep the database and settings volumes.
 
 ---
 
@@ -28,7 +32,7 @@ Run `docker compose down` to stop Trove and keep the settings volume.
 - **A real catalog** — habitats, tags, favorites, search, sorting, grid/list layouts and a detail drawer with previews for images, video, audio, PDFs, text and links.
 - **Editable** — rename, re‑file, tag, annotate, favorite, delete (with undo) and download.
 - **Portable** — export the whole catalog (files included as data URLs) to one JSON file, and import it anywhere.
-- **Local‑first** — data stays in this browser, on this machine. Only link favicons are fetched from Google's favicon service; the app still works offline with letter tiles.
+- **Local‑first** — the catalogue lives in your browser or your PostgreSQL instance. Trove uses letter tiles when link favicons are unavailable.
 
 ---
 
@@ -144,7 +148,9 @@ styles.css        design system, layout, components
 js/app.js         UI, drag/drop/paste, drawer, import/export
 js/classify.js    the offline filing brain
 js/ai.js          browser client for the local model proxy
-js/db.js          IndexedDB wrapper
+js/db.js          browser IndexedDB storage
+js/storage.js     browser and server storage client
+server/postgres.js PostgreSQL catalogue storage
 server.js         static server + OpenAI-compatible proxy (/api/config, /api/models, /api/classify)
 ```
 
@@ -152,7 +158,7 @@ server.js         static server + OpenAI-compatible proxy (/api/config, /api/mod
 
 ## Development
 
-- The app is a vanilla‑JS ES‑module project. No build step, no runtime dependencies.
+- The app uses vanilla JavaScript modules. PostgreSQL mode uses the `pg` driver.
 - `server.js` proxies `/api/config`, `/api/models` and `/api/classify` to an OpenAI‑compatible endpoint (LM Studio, Ollama, etc.).
 - Models are loaded in LM Studio; the 0.8B Qwen variant is the recommended fast default.
 - The `.env` file (gitignored) holds the base URL and model name. In‑app settings persist to `~/.config/trove/ai.json`.

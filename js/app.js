@@ -5,7 +5,7 @@ import {
 import {
   classifyWithAI, clearAIConfig, getAIStatus, listModels, loadAIConfig, saveAIConfig, testAIConfig,
 } from './ai.js';
-import * as db from './db.js';
+import * as db from './storage.js';
 import { playFilingSound, prepareFilingSound, setFilingSoundsEnabled } from './sound.js';
 import {
   FILE_SCORE_CURVE, MAX_FILE_MULTIPLIER, WORLDS, fileMultiplier, formatDistance, formatMultiplier,
@@ -27,6 +27,7 @@ const state = {
   soundEnabled: localStorage.getItem('trove-sounds') !== 'off',
   world: localStorage.getItem('trove-world') || 'sea',
   journeys: {},
+  storageMode: 'browser',
   selectedId: null,
   blobs: new Map(),
   blobUrls: new Map(),
@@ -71,6 +72,8 @@ const els = {
   addLink: $('#add-link'),
   addNote: $('#add-note'),
   dropzone: $('#dropzone'),
+  storageNote: $('#storage-note'),
+  storageStamp: $('#storage-stamp'),
   dropTitle: $('#drop-title'),
   dropOverlay: $('#drop-overlay'),
   dropOrbIcon: $('#drop-orb-icon'),
@@ -273,12 +276,12 @@ async function getObjectUrl(item) {
   return url;
 }
 
+const pendingSaves = new Map();
+const deletingItems = new Set();
+
 function saveSoon(item, delay = 400) {
   clearTimeout(item._saveTimer);
-  item._saveTimer = setTimeout(() => {
-    item.updatedAt = Date.now();
-    db.putItem(stripRuntime(item)).catch((err) => console.error('Could not save item', err));
-  }, delay);
+  item._saveTimer = setTimeout(() => saveNow(item), delay);
 }
 
 function stripRuntime(item) {
@@ -287,10 +290,31 @@ function stripRuntime(item) {
   return copy;
 }
 
+function queueItemSave(item) {
+  const snapshot = stripRuntime(item);
+  const previous = pendingSaves.get(item.id);
+  const pending = previous
+    ? previous.catch(() => {}).then(() => db.putItem(snapshot))
+    : db.putItem(snapshot);
+  pendingSaves.set(item.id, pending);
+  const release = () => {
+    if (pendingSaves.get(item.id) === pending) pendingSaves.delete(item.id);
+  };
+  pending.then(release, release);
+  return pending;
+}
+
 async function saveNow(item) {
   clearTimeout(item._saveTimer);
+  if (deletingItems.has(item.id)) return false;
   item.updatedAt = Date.now();
-  await db.putItem(stripRuntime(item));
+  try {
+    await queueItemSave(item);
+    return true;
+  } catch (error) {
+    toast(error.message || 'Could not save the item.', { icon: 'box' });
+    return false;
+  }
 }
 
 /* ---------------------------------------------------------------- *
@@ -314,11 +338,16 @@ async function init() {
   });
 
   try {
+    state.storageMode = await db.storageMode();
+    if (state.storageMode === 'postgres') {
+      els.storageNote.textContent = 'Saved in PostgreSQL';
+      els.storageStamp.textContent = 'Stored in PostgreSQL';
+    }
     const [items, journeys] = await Promise.all([db.getAllItems(), db.getJourneys()]);
     for (const [world, steps] of Object.entries(journeys)) {
       state.journeys[world] = Math.max(state.journeys[world] || 0, steps);
     }
-    state.items = items
+    const loaded = items
       .filter((item) => item && item.id)
       .map((item) => ({
         favorite: false,
@@ -328,13 +357,13 @@ async function init() {
         ...item,
         tags: item.tags || [],
         category: CATEGORIES[item.category] ? item.category : 'other',
-      }))
-      .sort((a, b) => b.createdAt - a.createdAt);
+      }));
+    const byId = new Map(loaded.map((item) => [item.id, item]));
+    for (const item of state.items) byId.set(item.id, item);
+    state.items = [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
   } catch (err) {
     console.error('Could not load catalog', err);
-    const message = err.name === 'BlockedError'
-      ? err.message
-      : 'Could not open local storage. Private browsing may block it.';
+    const message = err.message || 'Could not open catalogue storage.';
     toast(message, { icon: 'box', duration: 7000 });
   }
 
@@ -1085,7 +1114,7 @@ async function refileWithAI(item) {
   }
 
   const current = state.items.find((entry) => entry.id === item.id);
-  if (!current) return;
+  if (!current || deletingItems.has(item.id)) return;
   // If the person re-filed it while the model was thinking, leave it alone.
   if (current.category !== current.autoCategory) return;
 
@@ -1101,7 +1130,7 @@ async function refileWithAI(item) {
   current.aiConfidence = result.confidence;
   current.updatedAt = Date.now();
 
-  await db.putItem(stripRuntime(current)).catch((err) => {
+  await queueItemSave(current).catch((err) => {
     console.warn('Could not save the model’s filing', err);
   });
 
@@ -1702,7 +1731,7 @@ function bindDrawerFields() {  els.dTitle.addEventListener('input', () => {
     const item = selectedItem();
     if (!item) return;
     item.category = els.dCategory.value;
-    await saveNow(item);
+    if (!await saveNow(item)) return;
     populateDrawer(item);
     renderSidebar();
     render();
@@ -1747,25 +1776,36 @@ async function copyText(text) {
 }
 
 async function downloadItem(item) {
-  const blob = state.blobs.get(item.id) || await db.getBlob(item.id);
-  if (!blob) {
-    toast('The file data is missing from storage.', { icon: 'box' });
-    return;
+  try {
+    const blob = state.blobs.get(item.id) || await db.getBlob(item.id);
+    if (!blob) throw new Error('The file data is missing from storage.');
+    downloadBlob(blob, item.fileName || 'trove-file');
+  } catch (error) {
+    toast(error.message || 'Could not download the file.', { icon: 'box' });
   }
-  downloadBlob(blob, item.fileName || 'trove-file');
 }
 
 async function removeItem(item) {
-  const index = state.items.findIndex((entry) => entry.id === item.id);
-  if (index < 0) return;
+  if (deletingItems.has(item.id) || !state.items.some((entry) => entry.id === item.id)) return;
+  deletingItems.add(item.id);
+  clearTimeout(item._saveTimer);
+  let blob;
+  try {
+    await pendingSaves.get(item.id)?.catch(() => {});
+    if (item.kind === 'file') blob = state.blobs.get(item.id) || await db.getBlob(item.id);
+    await db.deleteItem(item.id);
+  } catch (error) {
+    toast(error.message || 'Could not delete the item.', { icon: 'box' });
+    return;
+  } finally {
+    deletingItems.delete(item.id);
+  }
   closeDrawer();
-  const blob = state.blobs.get(item.id) || await db.getBlob(item.id).catch(() => null);
-  state.items.splice(index, 1);
+  state.items = state.items.filter((entry) => entry.id !== item.id);
   state.blobs.delete(item.id);
   const url = state.blobUrls.get(item.id);
   if (url) URL.revokeObjectURL(url);
   state.blobUrls.delete(item.id);
-  try { await db.deleteItem(item.id); } catch (err) { console.error(err); }
   renderSidebar();
   render();
 
@@ -1775,12 +1815,15 @@ async function removeItem(item) {
     action: {
       label: 'Undo',
       run: async () => {
+        try {
+          await db.fileNewItem(stripRuntime(item), { blob });
+        } catch (error) {
+          toast(error.message || 'Could not restore the item.', { icon: 'box' });
+          return;
+        }
+        if (blob) state.blobs.set(item.id, blob);
         state.items.push(item);
         state.items.sort((a, b) => b.createdAt - a.createdAt);
-        try {
-          await db.putItem(stripRuntime(item));
-          if (blob) await db.putBlob(item.id, blob);
-        } catch (err) { console.error(err); }
         renderSidebar();
         render();
         toast('Put it back', { icon: 'undo' });
@@ -2033,12 +2076,16 @@ async function confirmClearCatalog() {
   }
   const ok = await askConfirm({
     title: 'Clear your trove?',
-    copy: `This removes all ${state.items.length} items and any stored files from this browser. There’s no undo — export a backup first if you’re unsure.`,
+    copy: state.storageMode === 'postgres'
+      ? 'This removes all items and files from the shared PostgreSQL catalogue. Export a backup first if you’re unsure.'
+      : `This removes all ${state.items.length} items and any stored files from this browser. There’s no undo — export a backup first if you’re unsure.`,
     label: 'Delete everything',
     danger: true,
   });
   if (!ok) return;
   try {
+    for (const item of state.items) clearTimeout(item._saveTimer);
+    await Promise.allSettled(pendingSaves.values());
     await db.clearAll();
     for (const url of state.blobUrls.values()) URL.revokeObjectURL(url);
     state.blobUrls.clear();
@@ -2117,12 +2164,19 @@ async function exportCatalog() {
 }
 
 async function importCatalog(file) {
+  let payload;
   try {
     const text = await file.text();
-    const payload = JSON.parse(text);
+    payload = JSON.parse(text);
     if (!payload || !Array.isArray(payload.items)) throw new Error('Not a Trove export');
+  } catch (err) {
+    console.error(err);
+    toast('That file doesn’t look like a Trove export.', { icon: 'box', duration: 6000 });
+    return;
+  }
 
-    let imported = 0;
+  let imported = 0;
+  try {
     for (const raw of payload.items) {
       if (!raw || typeof raw !== 'object') continue;
       const now = Date.now();
@@ -2142,24 +2196,25 @@ async function importCatalog(file) {
         tags: mergeTags(raw.tags),
       };
       delete item._saveTimer;
-      await db.putItem(item);
-      if (raw.kind === 'file' && payload.files?.[raw.id]) {
+      let blob;
+      const dataUrl = payload.files?.[raw.id];
+      if (raw.kind === 'file' && typeof dataUrl === 'string' && dataUrl.startsWith('data:')) {
         try {
-          const blob = await (await fetch(payload.files[raw.id])).blob();
-          await db.putBlob(item.id, blob);
+          blob = await (await fetch(dataUrl)).blob();
         } catch (err) { console.error('Could not restore file', raw.fileName, err); }
       }
+      await db.fileNewItem(item, { blob });
       state.items.push(item);
       imported += 1;
     }
-    state.items.sort((a, b) => b.createdAt - a.createdAt);
-    renderSidebar();
-    render();
     toast(`Imported ${imported} item${imported === 1 ? '' : 's'}`, { icon: 'check' });
   } catch (err) {
     console.error(err);
-    toast('That file doesn’t look like a Trove export.', { icon: 'box', duration: 6000 });
+    toast(`Import stopped after ${imported} item${imported === 1 ? '' : 's'}. ${err.message || 'Could not save the next item.'}`, { icon: 'box', duration: 6000 });
   }
+  state.items.sort((a, b) => b.createdAt - a.createdAt);
+  renderSidebar();
+  render();
 }
 
 /* ---------------------------------------------------------------- *

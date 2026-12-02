@@ -1,6 +1,9 @@
 **
 !package.json
+!package-lock.json
 !server.js
+!server/
+!server/**
 !index.html
 !styles.css
 !js/
