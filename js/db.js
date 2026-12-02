@@ -1,5 +1,7 @@
 /* Tiny promise wrapper around IndexedDB. */
 
+import { stepUnits, stepsFromUnits } from './worlds.js';
+
 const DB_NAME = 'trove';
 const DB_VERSION = 2;
 
@@ -93,7 +95,8 @@ export async function fileNewItem(item, { blob, world } = {}) {
     const journeys = tx.objectStore('journeys');
     const previous = journeys.get(world);
     previous.onsuccess = () => {
-      steps = (previous.result?.steps || 0) + (item.journeyAward?.multiplier ?? 1);
+      const accumulated = stepUnits(previous.result?.steps) + stepUnits(item.journeyAward?.multiplier ?? 1);
+      steps = stepsFromUnits(accumulated);
       journeys.put({ world, steps });
     };
   }

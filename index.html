@@ -239,15 +239,15 @@
         </div>
         <strong class="journey-total" id="journey-total">0 m</strong>
         <div class="journey-next" id="journey-next">
-          <progress id="journey-progress" max="100" value="0" aria-labelledby="journey-destination"></progress>
+          <progress id="journey-progress" max="100" value="0" aria-label="Journey milestones" aria-describedby="journey-destination"></progress>
           <span id="journey-destination">Next: Twilight zone</span>
         </div>
         <details class="journey-scoring">
           <summary>How scoring works</summary>
           <p id="journey-base-score"></p>
           <table aria-label="File size rewards">
-            <thead><tr><th scope="col">File size</th><th scope="col">Reward per file</th></tr></thead>
-            <tbody id="journey-score-tiers"></tbody>
+            <thead><tr><th scope="col">Example file size</th><th scope="col">Reward per file</th></tr></thead>
+            <tbody id="journey-score-examples"></tbody>
           </table>
         </details>
       </section>
@@ -300,6 +300,7 @@
         <div class="filing-route">
           <span id="filing-from"></span><span aria-hidden="true">→</span><span id="filing-to"></span>
         </div>
+        <div class="filing-progress"><span></span><span></span></div>
         <span class="filing-position" id="filing-position"></span>
       </div>
     </div>

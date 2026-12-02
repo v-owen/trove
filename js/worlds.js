@@ -36,11 +36,32 @@ export const WORLDS = {
   },
 };
 
-export const FILE_SCORE_THRESHOLDS = [0, 1, 5, 20, 100];
+// [File size in MiB, base reward multiplier], with interpolation between sizes.
+export const FILE_SCORE_CURVE = [[0, 1], [1, 1.5], [5, 2], [12, 3], [25, 4], [100, 5]];
+export const MAX_FILE_MULTIPLIER = FILE_SCORE_CURVE.at(-1)[1];
 const MIB = 1024 ** 2;
+const STEP_PRECISION = 100;
+
+export function stepUnits(steps = 0) {
+  return Math.round(steps * STEP_PRECISION);
+}
+
+export function stepsFromUnits(units) {
+  return units / STEP_PRECISION;
+}
+
+export function journeyAmount(world, steps) {
+  return stepsFromUnits(stepUnits(steps) * WORLDS[world].step);
+}
 
 export function fileMultiplier(bytes) {
-  return Math.max(1, FILE_SCORE_THRESHOLDS.findLastIndex((minimum) => bytes >= minimum * MIB) + 1);
+  const size = Math.max(0, bytes || 0) / MIB;
+  const upperIndex = FILE_SCORE_CURVE.findIndex(([limit]) => limit > size);
+  if (upperIndex === -1) return MAX_FILE_MULTIPLIER;
+  const [lower, from] = FILE_SCORE_CURVE[upperIndex - 1];
+  const [upper, to] = FILE_SCORE_CURVE[upperIndex];
+  const scaled = from + (to - from) * (size - lower) / (upper - lower);
+  return stepsFromUnits(stepUnits(scaled));
 }
 
 export function formatScoringSize(bytes) {
@@ -52,19 +73,25 @@ export function formatScoringSize(bytes) {
 
 export function formatDistance(world, amount) {
   const { unit, singular } = WORLDS[world];
-  return `${amount.toLocaleString()} ${amount === 1 && singular ? singular : unit}`;
+  return `${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${amount === 1 && singular ? singular : unit}`;
+}
+
+export function formatMultiplier(steps) {
+  return `×${steps.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
 
 export function journeyAt(world, amount) {
   const { milestones } = WORLDS[world];
   const nextIndex = milestones.findIndex(([threshold]) => threshold > amount);
-  const [start, stage] = milestones.at(nextIndex === -1 ? -1 : nextIndex - 1);
+  const index = nextIndex === -1 ? milestones.length - 1 : nextIndex - 1;
+  const [start, stage] = milestones[index];
   const next = milestones[nextIndex];
+  const progress = next ? (amount - start) / (next[0] - start) : 0;
   const point = world === 'atlas' ? `Year ${(amount + 1).toLocaleString()}` : formatDistance(world, amount);
   return {
     point,
     stage,
     next: next?.[1],
-    percent: next ? Math.round((amount - start) / (next[0] - start) * 100) : 100,
+    percent: 100 * (index + progress) / (milestones.length - 1),
   };
 }
