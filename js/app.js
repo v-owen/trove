@@ -6,6 +6,7 @@ import {
   classifyWithAI, clearAIConfig, getAIStatus, listModels, loadAIConfig, saveAIConfig, testAIConfig,
 } from './ai.js';
 import * as db from './db.js';
+import { playFilingSound, prepareFilingSound, setFilingSoundsEnabled } from './sound.js';
 import { FILE_SCORE_THRESHOLDS, WORLDS, fileMultiplier, formatDistance, formatScoringSize, journeyAt } from './worlds.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -20,6 +21,7 @@ const state = {
   sort: 'newest',
   layout: localStorage.getItem('trove-layout') || 'grid',
   theme: localStorage.getItem('trove-theme') || 'light',
+  soundEnabled: localStorage.getItem('trove-sounds') !== 'off',
   world: localStorage.getItem('trove-world') || 'sea',
   journeys: {},
   selectedId: null,
@@ -51,6 +53,7 @@ const els = {
   layoutGrid: $('#layout-grid'),
   layoutList: $('#layout-list'),
   themeToggle: $('#theme-toggle'),
+  soundToggle: $('#sound-toggle'),
   worldPicker: $('#world-picker'),
   worldBtn: $('#world-btn'),
   worldPop: $('#world-pop'),
@@ -294,6 +297,7 @@ async function saveNow(item) {
 
 async function init() {
   applyTheme(state.theme);
+  applySoundPreference(state.soundEnabled);
   applyWorld(state.world);
   applyLayout(state.layout);
   els.sort.value = state.sort;
@@ -349,6 +353,15 @@ function applyTheme(theme) {
   localStorage.setItem('trove-theme', state.theme);
   els.themeToggle.innerHTML = ICON(state.theme === 'dark' ? 'sun' : 'moon');
   els.themeToggle.setAttribute('aria-label', `Switch to ${state.theme === 'dark' ? 'light' : 'dark'} theme`);
+}
+
+function applySoundPreference(enabled) {
+  state.soundEnabled = enabled;
+  setFilingSoundsEnabled(enabled);
+  localStorage.setItem('trove-sounds', enabled ? 'on' : 'off');
+  els.soundToggle.setAttribute('aria-pressed', String(enabled));
+  els.soundToggle.title = enabled ? 'Mute filing sounds' : 'Enable filing sounds';
+  els.soundToggle.innerHTML = ICON(enabled ? 'volume' : 'volume-off');
 }
 
 function applyWorld(world) {
@@ -691,6 +704,12 @@ let searchTimer = 0;
 let dragDepth = 0;
 
 function bindEvents() {
+  function unlockSound(event) {
+    if (event.isTrusted && navigator.userActivation?.hasBeenActive !== false) prepareFilingSound();
+  }
+  document.addEventListener('click', unlockSound, { capture: true });
+  document.addEventListener('keydown', unlockSound, { capture: true });
+
   els.sidebar.addEventListener('click', (event) => {
     const target = event.target.closest('[data-view]');
     if (!target) return;
@@ -731,6 +750,11 @@ function bindEvents() {
 
   els.themeToggle.addEventListener('click', () => {
     applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+  });
+
+  els.soundToggle.addEventListener('click', () => {
+    applySoundPreference(!state.soundEnabled);
+    if (state.soundEnabled) prepareFilingSound();
   });
 
   els.worldBtn.addEventListener('click', () => setWorldPickerOpen(els.worldPop.hidden, true));
@@ -1345,6 +1369,7 @@ function notifyAdded(added, world, steps) {
       : `${added.length} files · ${base} × ${gain / step} combined`;
   }
   if (world === state.world) renderJourney();
+  void playFilingSound(world).catch(() => {});
   const animated = playFilingScene(added, world, steps * step, gain, summary, scoreBasis);
   setTimeout(() => {
     const sizeHint = singleFile ? ` (${fileSize} ×${first.journeyAward.multiplier})` : '';

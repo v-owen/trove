@@ -157,6 +157,7 @@ server.js         static server + OpenAI-compatible proxy (/api/config, /api/mod
 - Models are loaded in LM Studio; the 0.8B Qwen variant is the recommended fast default.
 - The `.env` file (gitignored) holds the base URL and model name. In‑app settings persist to `~/.config/trove/ai.json`.
 - Use **Change world** at the bottom of the sidebar to switch between Deep Sea, Time Atlas, Neon Snake, Block World, Arcade, Deep Space and Cozy Farm. Each has a light and dark palette. Trove remembers your selection in this browser.
+- Each world has a short sound when an item is filed. Use the speaker button in the sidebar to mute or enable filing sounds.
 - Each newly filed item advances the active world's journey. Links and notes earn the base reward. Files earn 1×, 2×, 3×, 4× or 5× based on the uploaded bytes, with thresholds at 1, 5, 20 and 100 MiB. A 12 MiB PDF earns 300 Arcade points, 300 Time Atlas years, or 750 Deep Space kilometres. Open **How scoring works** below the drop area for the active world's reward table. Batches add up the individual rewards.
 - Journey totals are saved per world and survive catalogue edits and deletions. The new file-size scale applies to future filings. Imports and sample entries leave journey totals unchanged.
 
