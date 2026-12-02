@@ -65,62 +65,14 @@
     <symbol id="i-sailboat" viewBox="0 0 24 24"><path d="M12 3v13M12 5 5 14h7M13 7l5 7h-5"/><path d="M3 17h18l-2.5 4h-13L3 17Z"/></symbol>
     <symbol id="i-lighthouse" viewBox="0 0 24 24"><path d="M9 21 10.2 9h3.6L15 21M8 21h8M8.5 9h7M10.6 6h2.8l.4 3H10.2l.4-3Z"/><path d="M2.5 5.5 7 7M21.5 5.5 17 7M4.5 2l2 2M19.5 2l-2 2"/><path d="M10.5 14h3M10 17.5h4"/></symbol>
     <symbol id="i-bubble" viewBox="0 0 24 24"><circle cx="9" cy="14" r="4.5"/><circle cx="17" cy="7" r="2.5"/><circle cx="19" cy="16" r="1.5"/></symbol>
-    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.4-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h1.6A4.4 4.4 0 0 0 21 9.9 8.9 8.9 0 0 0 12 3Z"/><circle cx="7.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="10.5" cy="7" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="7.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="17" cy="11.5" r="1.2" fill="currentColor" stroke="none"/></symbol>
   </svg>
 
   <div class="world-bg" aria-hidden="true">
-    <!-- Deep Sea -->
-    <div class="world world-sea">
-      <div class="sea-surface"></div>
+    <div class="world-sea">
       <div class="sea-rays"></div>
-      <div class="sea-caustics"></div>
-      <div class="sea-floor"></div>
-      <div class="sea-kelp"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="sea-bubbles" id="sea-bubbles"></div>
       <div class="sea-fish sea-fish-a"><svg class="icon"><use href="#i-fish"/></svg></div>
       <div class="sea-fish sea-fish-b"><svg class="icon"><use href="#i-jelly"/></svg></div>
-      <div class="sea-fish sea-fish-c"><svg class="icon"><use href="#i-whale"/></svg></div>
-    </div>
-
-    <!-- Neon Snake -->
-    <div class="world world-snake">
-      <div class="snake-grid"></div>
-      <div class="snake-glow"></div>
-      <div class="snake-trail snake-trail-a"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      <div class="snake-trail snake-trail-b"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      <div class="snake-food"><i></i><i></i><i></i><i></i><i></i></div>
-    </div>
-
-    <!-- Block World -->
-    <div class="world world-blocks">
-      <div class="blocks-sun"></div>
-      <div class="blocks-clouds"><i></i><i></i><i></i></div>
-      <div class="blocks-cubes"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      <div class="blocks-grass"></div>
-    </div>
-
-    <!-- Arcade -->
-    <div class="world world-arcade">
-      <div class="arcade-stars"></div>
-      <div class="arcade-grid"></div>
-      <div class="arcade-ships"><i></i><i></i><i></i><i></i></div>
-      <div class="arcade-scan"></div>
-    </div>
-
-    <!-- Deep Space -->
-    <div class="world world-space">
-      <div class="space-stars"></div>
-      <div class="space-planet"><span></span></div>
-      <div class="space-comet"></div>
-      <div class="space-crew"></div>
-    </div>
-
-    <!-- Cozy Farm -->
-    <div class="world world-farm">
-      <div class="farm-sun"></div>
-      <div class="farm-clouds"><i></i><i></i><i></i></div>
-      <div class="farm-hills"><i></i><i></i></div>
-      <div class="farm-fireflies"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
   </div>
 
@@ -130,7 +82,7 @@
         <span class="brand-mark" aria-hidden="true"><span class="brand-letter">T</span></span>
         <span class="brand-text">
           <strong>Trove</strong>
-          <small>a private deep-sea catalogue</small>
+          <small>a private catalogue</small>
         </span>
       </a>
 
@@ -148,12 +100,49 @@
           <span><strong id="stat-items">0</strong> items</span>
           <span id="stat-size">0 KB</span>
         </div>
+        <div class="world-picker" id="world-picker">
+          <button class="world-trigger" id="world-btn" type="button" title="Change world" aria-label="Change world" aria-describedby="world-current" aria-haspopup="listbox" aria-controls="world-options" aria-expanded="false">
+            <span class="world-swatch" aria-hidden="true"></span>
+            <span id="world-current">Deep Sea</span>
+            <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
+          <div class="world-pop" id="world-pop" hidden>
+            <p class="world-pop-title" id="world-pop-title">Choose a world</p>
+            <div id="world-options" role="listbox" aria-labelledby="world-pop-title">
+              <button class="world-option" type="button" role="option" tabindex="-1" data-world="sea" aria-selected="true">
+                <span class="world-swatch" aria-hidden="true"></span>
+                <span class="world-copy"><strong>Deep Sea</strong><small>Currents and bioluminescence</small></span>
+              </button>
+              <button class="world-option" type="button" role="option" tabindex="-1" data-world="atlas" aria-selected="false">
+                <span class="world-swatch" aria-hidden="true"></span>
+                <span class="world-copy"><strong>Time Atlas</strong><small>Amber skies and ancient ruins</small></span>
+              </button>
+              <button class="world-option" type="button" role="option" tabindex="-1" data-world="snake" aria-selected="false">
+                <span class="world-swatch" aria-hidden="true"></span>
+                <span class="world-copy"><strong>Neon Snake</strong><small>Glowing trails and an arena grid</small></span>
+              </button>
+              <button class="world-option" type="button" role="option" tabindex="-1" data-world="blocks" aria-selected="false">
+                <span class="world-swatch" aria-hidden="true"></span>
+                <span class="world-copy"><strong>Block World</strong><small>Pixel skies and grassy terraces</small></span>
+              </button>
+              <button class="world-option" type="button" role="option" tabindex="-1" data-world="arcade" aria-selected="false">
+                <span class="world-swatch" aria-hidden="true"></span>
+                <span class="world-copy"><strong>Arcade</strong><small>CRT scanlines and neon</small></span>
+              </button>
+              <button class="world-option" type="button" role="option" tabindex="-1" data-world="space" aria-selected="false">
+                <span class="world-swatch" aria-hidden="true"></span>
+                <span class="world-copy"><strong>Deep Space</strong><small>Star fields and a ringed planet</small></span>
+              </button>
+              <button class="world-option" type="button" role="option" tabindex="-1" data-world="farm" aria-selected="false">
+                <span class="world-swatch" aria-hidden="true"></span>
+                <span class="world-copy"><strong>Cozy Farm</strong><small>Warm light and rolling fields</small></span>
+              </button>
+            </div>
+          </div>
+        </div>
         <div class="side-actions">
           <button class="icon-btn" id="ai-btn" type="button" title="Filing model" aria-label="Filing model settings">
             <svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>
-          </button>
-          <button class="icon-btn" id="world-btn" type="button" title="Change world" aria-label="Change world" aria-haspopup="listbox" aria-expanded="false">
-            <svg class="icon" aria-hidden="true"><use href="#i-palette"/></svg>
           </button>
           <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">
             <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>
@@ -169,33 +158,6 @@
           </button>
         </div>
 
-        <div class="world-pop" id="world-pop" role="listbox" aria-label="Choose a world" hidden>
-          <p class="world-pop-title">Choose a world</p>
-          <button class="world-option" type="button" role="option" data-world="sea" aria-selected="true">
-            <span class="world-swatch sw-sea" aria-hidden="true"></span>
-            <span class="world-copy"><strong>Deep Sea</strong><small>Drifting, bioluminescent</small></span>
-          </button>
-          <button class="world-option" type="button" role="option" data-world="snake" aria-selected="false">
-            <span class="world-swatch sw-snake" aria-hidden="true"></span>
-            <span class="world-copy"><strong>Neon Snake</strong><small>io-arena glow and grid</small></span>
-          </button>
-          <button class="world-option" type="button" role="option" data-world="blocks" aria-selected="false">
-            <span class="world-swatch sw-blocks" aria-hidden="true"></span>
-            <span class="world-copy"><strong>Block World</strong><small>Pixel skies and grass</small></span>
-          </button>
-          <button class="world-option" type="button" role="option" data-world="arcade" aria-selected="false">
-            <span class="world-swatch sw-arcade" aria-hidden="true"></span>
-            <span class="world-copy"><strong>Arcade</strong><small>CRT scanlines and neon</small></span>
-          </button>
-          <button class="world-option" type="button" role="option" data-world="space" aria-selected="false">
-            <span class="world-swatch sw-space" aria-hidden="true"></span>
-            <span class="world-copy"><strong>Deep Space</strong><small>Stars, planets, a stray crewmate</small></span>
-          </button>
-          <button class="world-option" type="button" role="option" data-world="farm" aria-selected="false">
-            <span class="world-swatch sw-farm" aria-hidden="true"></span>
-            <span class="world-copy"><strong>Cozy Farm</strong><small>Warm light and fireflies</small></span>
-          </button>
-        </div>
         <p class="ai-note" id="ai-note"><span class="ai-dot" aria-hidden="true"></span><span id="ai-note-text">Local rules only</span></p>
         <p class="local-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg> Saved locally in your browser</p>
       </footer>
@@ -210,7 +172,7 @@
         </button>
         <div class="search-wrap">
           <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"/></svg>
-          <input id="search" type="search" placeholder="Search the deep…" autocomplete="off" spellcheck="false" aria-label="Search catalog" />
+          <input id="search" type="search" placeholder="Search the catalogue…" autocomplete="off" spellcheck="false" aria-label="Search catalog" />
           <kbd class="search-kbd" aria-hidden="true">⌘K</kbd>
           <button class="search-clear" id="search-clear" type="button" aria-label="Clear search" hidden>
             <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
@@ -239,12 +201,13 @@
       </header>
 
       <section class="dropzone" id="dropzone" aria-label="Drop zone">
+        <div class="world-preview" aria-hidden="true"><i></i><i></i><i></i></div>
         <span class="dz-stamp" aria-hidden="true">Stored in this browser</span>
         <div class="dz-icon" aria-hidden="true">
           <svg class="icon"><use href="#i-inbox"/></svg>
         </div>
         <div class="dz-copy">
-          <h1>Drop it in the deep<span class="dot-accent">.</span></h1>
+          <h1><span id="drop-title">Drop it in the deep</span><span class="dot-accent">.</span></h1>
           <p>Links, files, screenshots and notes. Trove sniffs the clues and sends each one to its habitat.</p>
           <div class="dz-actions">
             <button class="btn primary" id="pick-files" type="button">

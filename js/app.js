@@ -49,11 +49,11 @@ const els = {
   layoutGrid: $('#layout-grid'),
   layoutList: $('#layout-list'),
   themeToggle: $('#theme-toggle'),
+  worldPicker: $('#world-picker'),
   worldBtn: $('#world-btn'),
   worldPop: $('#world-pop'),
-  worldPopTitle: $('#world-pop-title'),
-  worldOptions: $('#world-pop .world-option'),
-  worldOptionSel: null,
+  worldOptions: $$('#world-options .world-option'),
+  worldCurrent: $('#world-current'),
   exportBtn: $('#export-btn'),
   importBtn: $('#import-btn'),
   importInput: $('#import-input'),
@@ -63,6 +63,7 @@ const els = {
   addLink: $('#add-link'),
   addNote: $('#add-note'),
   dropzone: $('#dropzone'),
+  dropTitle: $('#drop-title'),
   dropOverlay: $('#drop-overlay'),
   catalog: $('#catalog'),
   viewEyebrow: $('#view-eyebrow'),
@@ -124,10 +125,15 @@ const els = {
   diveHabitatBlurb: $('#dive-habitat-blurb'),
 };
 
-const SMART_VIEWS = {
+const SEA_VIEWS = {
   all: { label: 'The Whole Sea', icon: 'wave', eyebrow: 'Every depth', blurb: 'Everything you’ve dropped, drifting in one place.' },
   favorites: { label: 'Keepers', icon: 'star', eyebrow: 'Set aside', blurb: 'The things you want within reach.' },
   recent: { label: 'Fresh Catch', icon: 'clock', eyebrow: 'Last seven days', blurb: 'What surfaced this week.' },
+};
+const SMART_VIEWS = {
+  all: { label: 'All items', icon: 'grid', eyebrow: 'Catalogue', blurb: 'Your saved links, files and notes.' },
+  favorites: SEA_VIEWS.favorites,
+  recent: { label: 'Recently added', icon: 'clock', eyebrow: 'Last seven days', blurb: 'Items you’ve added this week.' },
 };
 
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -313,7 +319,7 @@ async function init() {
  * ---------------------------------------------------------------- */
 
 function applyTheme(theme) {
-    document.documentElement.style.colorScheme = theme;  state.theme = theme === 'light' ? 'light' : 'dark';
+  state.theme = theme === 'dark' ? 'dark' : 'light';
   els.html.dataset.theme = state.theme;
   localStorage.setItem('trove-theme', state.theme);
   els.themeToggle.innerHTML = ICON(state.theme === 'dark' ? 'sun' : 'moon');
@@ -321,10 +327,40 @@ function applyTheme(theme) {
 }
 
 function applyWorld(world) {
-  state.world = world;
-  localStorage.setItem('trove-world', world);
-  els.html.dataset.world = world;
-  // world CSS is already in styles.css; just ensure the html attr is set
+  const selected = els.worldOptions.find((option) => option.dataset.world === world) || els.worldOptions[0];
+  state.world = selected.dataset.world;
+  els.html.dataset.world = state.world;
+  localStorage.setItem('trove-world', state.world);
+  els.worldCurrent.textContent = $('strong', selected).textContent;
+  els.dropTitle.textContent = state.world === 'sea' ? 'Drop it in the deep' : 'Drop anything';
+  for (const option of els.worldOptions) {
+    option.setAttribute('aria-selected', String(option === selected));
+  }
+}
+
+function setWorldPickerOpen(open, restoreFocus = false) {
+  els.worldPop.hidden = !open;
+  els.worldBtn.setAttribute('aria-expanded', String(open));
+  if (open) {
+    $('[aria-selected="true"]', els.worldPop).focus();
+  } else if (restoreFocus) {
+    els.worldBtn.focus();
+  }
+}
+
+function onWorldPickerKeyDown(event) {
+  const index = els.worldOptions.indexOf(event.target);
+  const count = els.worldOptions.length;
+  let next;
+  switch (event.key) {
+    case 'ArrowDown': next = (index + 1) % count; break;
+    case 'ArrowUp': next = (index + count - 1) % count; break;
+    case 'Home': next = 0; break;
+    case 'End': next = count - 1; break;
+    default: return;
+  }
+  event.preventDefault();
+  els.worldOptions[next].focus();
 }
 
 function applyLayout(layout) {
@@ -360,7 +396,8 @@ function renderSidebar() {
   const recentCutoff = Date.now() - 7 * 86400_000;
   smartCounts.recent = state.items.filter((item) => item.createdAt > recentCutoff).length;
 
-  els.smartNav.innerHTML = Object.entries(SMART_VIEWS).map(([key, view]) => `
+  const smartViews = state.world === 'sea' ? SEA_VIEWS : SMART_VIEWS;
+  els.smartNav.innerHTML = Object.entries(smartViews).map(([key, view]) => `
     <button class="nav-item ${state.view === key ? 'is-active' : ''}" type="button" data-view="${key}" style="--cat: var(--accent)">
       <svg class="icon nav-icon" aria-hidden="true"><use href="#i-${view.icon}"/></svg>
       <span class="nav-label">${view.label}</span>
@@ -421,22 +458,24 @@ function getFiltered() {
 }
 
 function viewMeta() {
-  if (state.view === 'favorites') return SMART_VIEWS.favorites;
-  if (state.view === 'recent') return SMART_VIEWS.recent;
   if (state.view.startsWith('cat:')) {
     const cat = categoryOf(state.view.slice(4));
     return { label: cat.label, icon: cat.icon, eyebrow: 'Habitat', blurb: cat.blurb };
   }
-  return SMART_VIEWS.all;
+  const smartViews = state.world === 'sea' ? SEA_VIEWS : SMART_VIEWS;
+  return smartViews[state.view] || smartViews.all;
 }
 
-function render() {
+function renderViewHeading() {
   const meta = viewMeta();
   els.viewCreature.innerHTML = ICON(meta.icon || 'wave');
   els.viewTitle.textContent = meta.label;
   els.viewBlurb.textContent = meta.blurb;
   els.viewEyebrow.textContent = meta.eyebrow;
+}
 
+function render() {
+  renderViewHeading();
   const filtered = getFiltered();
   const query = state.query.trim();
   els.catalog.classList.toggle('no-anim', !state.animateNext);
@@ -634,20 +673,26 @@ function bindEvents() {
     applyTheme(state.theme === 'dark' ? 'light' : 'dark');
   });
 
-  els.worldBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    els.worldPop.hidden = !els.worldPop.hidden;
-    if (els.worldPop.hidden) return;
-    els.worldPopTitle.textContent = 'Choose a world';
+  els.worldBtn.addEventListener('click', () => setWorldPickerOpen(els.worldPop.hidden, true));
+  els.worldPop.addEventListener('click', (event) => {
+    const option = event.target.closest('.world-option');
+    if (!option) return;
+    applyWorld(option.dataset.world);
+    renderSidebar();
+    renderViewHeading();
+    if (els.sidebar.classList.contains('is-open')) {
+      closeSidebar();
+      els.menuBtn.focus();
+    } else {
+      setWorldPickerOpen(false, true);
+    }
   });
-
-  els.worldPop.addEventListener('click', (e) => {
-    const opt = e.target.closest('.world-option');
-    if (!opt) return;
-    const world = opt.dataset.world;
-    applyWorld(world);
-    els.worldPop.hidden = true;
-  });
+  els.worldPop.addEventListener('keydown', onWorldPickerKeyDown);
+  function dismissWorldPicker(event) {
+    if (!els.worldPop.hidden && !els.worldPicker.contains(event.target)) setWorldPickerOpen(false);
+  }
+  document.addEventListener('click', dismissWorldPicker);
+  document.addEventListener('focusin', dismissWorldPicker);
 
   els.menuBtn.addEventListener('click', openSidebar);
   els.sidebarScrim.addEventListener('click', closeSidebar);
@@ -759,6 +804,7 @@ function openSidebar() {
 function closeSidebar() {
   els.sidebar.classList.remove('is-open');
   els.sidebarScrim.hidden = true;
+  if (!els.worldPop.hidden) setWorldPickerOpen(false);
 }
 
 async function toggleFavorite(id, { fromDrawer = false } = {}) {
@@ -2101,6 +2147,11 @@ function onKeyDown(event) {
   }
 
   if (event.key === 'Escape') {
+    if (!els.worldPop.hidden) {
+      event.preventDefault();
+      setWorldPickerOpen(false, true);
+      return;
+    }
     if (els.drawer.classList.contains('is-open')) {
       closeDrawer();
       return;

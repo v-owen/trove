@@ -144,7 +144,7 @@ server.js         static server + OpenAI-compatible proxy (/api/config, /api/mod
 - `server.js` proxies `/api/config`, `/api/models` and `/api/classify` to an OpenAI‑compatible endpoint (LM Studio, Ollama, etc.).
 - Models are loaded in LM Studio; the 0.8B Qwen variant is the recommended fast default.
 - The `.env` file (gitignored) holds the base URL and model name. In‑app settings persist to `~/.config/trove/ai.json`.
-- World themes (Deep Sea, Neon Snake, Block World, Arcade, Deep Space, Cozy Farm) are selected via a popup in the sidebar and stored in `localStorage`.
+- Use **Change world** at the bottom of the sidebar to switch between Deep Sea, Time Atlas, Neon Snake, Block World, Arcade, Deep Space and Cozy Farm. Each has a light and dark palette. Trove remembers your selection in this browser.
 
 ---
 
